@@ -2,9 +2,6 @@ import { DateTime } from 'luxon';
 import { RainyunClient } from '../src/rainyun.js';
 
 export const magpieTemplate=8197;
-export function magpieContainers(app){
-  return (app.containers||[]).filter(c=>/^ghcr\.io\/yetone\/magpie(?:[:@]|$)/i.test(c.image));
-}
 const submissions=new Map();
 export async function submitUpgrade(api,app,release) {
   const key=`${app}/${release}`;
@@ -35,7 +32,7 @@ export async function inventory(api) {
     const apps=(await api.listApps(id,{maxPages:Infinity})).records;
     result.push({id,name:p.name,region:p.region?.chinese_name,apps:apps.map(a=>({
       id:a.id,name:a.install_name||a.appstore?.title,template:a.appstore_id,version:a.version,status:a.status,
-      magpie:magpieContainers(a).length>0, realtime:a.appstore_id===magpieTemplate
+      realtime:a.appstore_id===magpieTemplate
     }))});
   }
   return result;
