@@ -2,6 +2,11 @@ import fs from 'node:fs';
 const original=globalThis.fetch;
 globalThis.fetch=async (input,opts={})=>{
   const u=new URL(input);
+  if(u.href==='https://github.com/login/oauth/access_token') {
+    const body=JSON.parse(opts.body);
+    return Response.json(body.code_verifier && body.client_secret==='github-secret' && body.redirect_uri.endsWith('/auth/github/callback') ? {access_token:'github-test-token'} : {error:'invalid'});
+  }
+  if(u.href==='https://api.github.com/user' && opts.headers.Authorization==='Bearer github-test-token') return Response.json({id:123,login:'alice',name:'Alice',avatar_url:'https://example.com/github.png'});
   if(u.hostname==='api.zerocat.dev') {
     if(u.pathname.endsWith('/token')) {
       const body=JSON.parse(opts.body);

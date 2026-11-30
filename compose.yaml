@@ -1,7 +1,7 @@
 name: rainyun-update
 services:
   console:
-    image: ${UPDATE_IMAGE:-ghcr.io/sunwuyuan/rainyun-update:1.0.3}
+    image: ${UPDATE_IMAGE:-ghcr.io/sunwuyuan/rainyun-update:1.0.4}
     restart: unless-stopped
     init: true
     env_file: ${CONSOLE_ENV_FILE:-./platform/.env}
@@ -22,7 +22,7 @@ services:
       retries: 3
       start_period: 10s
   publisher:
-    image: ${UPDATE_IMAGE:-ghcr.io/sunwuyuan/rainyun-update:1.0.3}
+    image: ${UPDATE_IMAGE:-ghcr.io/sunwuyuan/rainyun-update:1.0.4}
     restart: unless-stopped
     init: true
     command: [sh, deploy/watch.sh]

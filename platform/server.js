@@ -10,7 +10,6 @@ import {scheduler} from './worker.js';
 process.umask(0o077);
 const root=path.dirname(fileURLToPath(import.meta.url));
 const origin=new URL(process.env.PUBLIC_ORIGIN||'http://localhost:4381').origin;
-const callback=origin+'/auth/callback';
 const options={httpOnly:true,secure:origin.startsWith('https:'),sameSite:'lax',path:'/'};
 const master=Buffer.from(process.env.KEY_ENCRYPTION_KEY||'','base64');
 if(master.length!==32) throw Error('KEY_ENCRYPTION_KEY 需要 32 字节的 Base64 密钥');
@@ -26,32 +25,58 @@ app.use((req,res,next)=>{
   next();
 });
 const nonce=()=>randomBytes(32).toString('base64url');
-const provider='https://api.zerocat.dev/oauth';
-app.get('/auth/login',(req,res)=>{
-  if(!process.env.ZEROCAT_CLIENT_ID||!process.env.ZEROCAT_CLIENT_SECRET) return res.redirect('/?auth=setup');
-  const state=nonce(),verifier=nonce(),now=Date.now();
-  db.prepare('DELETE FROM flows WHERE expires<?').run(now);
-  db.prepare('INSERT INTO flows VALUES(?,?,?)').run(hash(state),verifier,now+600000);
-  res.cookie('zc_flow',state,{...options,maxAge:600000});
-  const query=new URLSearchParams({client_id:process.env.ZEROCAT_CLIENT_ID,response_type:'code',redirect_uri:callback,scope:'user:read',state,code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256'});
-  res.redirect(`${provider}/authorize?${query}`);
-});
-app.get('/auth/callback',async(req,res)=>{
-  const {state,code}=req.query;
-  if(typeof state!=='string'||typeof code!=='string'||state!==req.cookies.zc_flow) return res.redirect('/?auth=invalid');
-  const flow=db.prepare('DELETE FROM flows WHERE state=? RETURNING *').get(hash(state));res.clearCookie('zc_flow',options);
-  if(!flow||flow.expires<Date.now()) return res.redirect('/?auth=invalid');
-  try {
-    const token=await fetch(provider+'/token',{method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),headers:{'Content-Type':'application/json'},body:JSON.stringify({grant_type:'authorization_code',client_id:process.env.ZEROCAT_CLIENT_ID,client_secret:process.env.ZEROCAT_CLIENT_SECRET,redirect_uri:callback,code,code_verifier:flow.verifier})});
-    const {access_token}=await token.json();if(!token.ok||!access_token) throw Error();
-    const info=await fetch(provider+'/userinfo',{redirect:'error',signal:AbortSignal.timeout(15000),headers:{Authorization:`Bearer ${access_token}`}});const user=await info.json();
-    if(!info.ok||typeof user.openid!=='string'||!user.openid) throw Error();
-    const avatar = typeof user.avatar === 'string' && user.avatar.startsWith('https://') ? user.avatar : null;
-    db.prepare(`INSERT INTO users(id,name,avatar,username) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,avatar=excluded.avatar,username=excluded.username`).run(user.openid,user.nickname||user.username||user.openid,avatar,user.username||null);
-    const sid=nonce(),age=30*86400000;db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now());db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(hash(sid),user.openid,Date.now()+age);
-    res.cookie('session',sid,{...options,maxAge:age});res.redirect('/');
-  } catch {res.redirect('/?auth=failed');}
-});
+const providers = [
+  {
+    id:'zerocat', login:'/auth/login', callback:'/auth/callback', cookie:'zc_flow',
+    clientId:process.env.ZEROCAT_CLIENT_ID, secret:process.env.ZEROCAT_CLIENT_SECRET,
+    authorize:'https://api.zerocat.dev/oauth/authorize', token:'https://api.zerocat.dev/oauth/token', profile:'https://api.zerocat.dev/oauth/userinfo',
+    scope:'user:read', identity(user) {
+      if(typeof user.openid!=='string'||!user.openid||user.openid.startsWith('github:')) throw Error('Invalid ZeroCat identity');
+      return {id:user.openid,name:user.nickname||user.username||user.openid,username:user.username,avatar:user.avatar};
+    }
+  },
+  {
+    id:'github', login:'/auth/github', callback:'/auth/github/callback', cookie:'gh_flow',
+    clientId:process.env.GITHUB_CLIENT_ID, secret:process.env.GITHUB_CLIENT_SECRET,
+    authorize:'https://github.com/login/oauth/authorize', token:'https://github.com/login/oauth/access_token', profile:'https://api.github.com/user',
+    identity(user) {
+      if(!Number.isSafeInteger(user.id)||user.id<=0||!user.login) throw Error('Invalid GitHub identity');
+      return {id:`github:${user.id}`,name:user.name||user.login,username:user.login,avatar:user.avatar_url};
+    }
+  }
+];
+for(const provider of providers) {
+  const callback=origin+provider.callback;
+  const stateKey=state=>hash(`${provider.id}:${state}`);
+  app.get(provider.login,(req,res)=>{
+    if(!provider.clientId||!provider.secret) return res.redirect(`/?auth=setup-${provider.id}`);
+    const state=nonce(),verifier=nonce(),now=Date.now();
+    db.prepare('DELETE FROM flows WHERE expires<?').run(now);
+    db.prepare('INSERT INTO flows VALUES(?,?,?)').run(stateKey(state),verifier,now+600000);
+    res.cookie(provider.cookie,state,{...options,maxAge:600000});
+    const query=new URLSearchParams({client_id:provider.clientId,response_type:'code',redirect_uri:callback,state,code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256'});
+    if(provider.scope) query.set('scope',provider.scope);
+    res.redirect(`${provider.authorize}?${query}`);
+  });
+  app.get(provider.callback,async(req,res)=>{
+    const {state,code}=req.query;
+    if(typeof state!=='string'||typeof code!=='string'||state!==req.cookies[provider.cookie]) return res.redirect('/?auth=invalid');
+    const flow=db.prepare('DELETE FROM flows WHERE state=? RETURNING *').get(stateKey(state));
+    res.clearCookie(provider.cookie,options);
+    if(!flow||flow.expires<Date.now()) return res.redirect('/?auth=invalid');
+    try {
+      const token=await fetch(provider.token,{method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({grant_type:'authorization_code',client_id:provider.clientId,client_secret:provider.secret,redirect_uri:callback,code,code_verifier:flow.verifier})});
+      const {access_token}=await token.json();if(!token.ok||!access_token) throw Error();
+      const info=await fetch(provider.profile,{redirect:'error',signal:AbortSignal.timeout(15000),headers:{Accept:'application/json',Authorization:`Bearer ${access_token}`,'User-Agent':'rainyun-update'}});
+      if(!info.ok) throw Error();
+      const user=provider.identity(await info.json());
+      const avatar=typeof user.avatar==='string' && user.avatar.startsWith('https://') ? user.avatar:null;
+      db.prepare(`INSERT INTO users(id,name,avatar,username) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,avatar=excluded.avatar,username=excluded.username`).run(user.id,user.name,avatar,user.username||null);
+      const sid=nonce(),age=30*86400000;db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now());db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(hash(sid),user.id,Date.now()+age);
+      res.cookie('session',sid,{...options,maxAge:age});res.redirect('/');
+    }catch{res.redirect('/?auth=failed');}
+  });
+}
 app.use('/api',(req,res,next)=>{req.user=db.prepare('SELECT users.* FROM sessions JOIN users ON users.id=uid WHERE token=? AND expires>?').get(hash(req.cookies.session||''),Date.now());if(!req.user) return res.status(401).json({error:'请登录'});next();});
 app.get('/api/me',(req,res)=>res.json({name:req.user.name,avatar:req.user.avatar,username:req.user.username}));
 app.post('/api/logout',(req,res)=>{db.prepare('DELETE FROM sessions WHERE token=?').run(hash(req.cookies.session));res.clearCookie('session',options).sendStatus(204);});

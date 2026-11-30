@@ -10,6 +10,8 @@ Node.js 22.23、SQLite、Vue 3 和 Vuetify 3。每个 ZeroCat 账户可以连接
 
 ## 更新
 
+GitHub 登录使用独立的 OAuth App。将 Homepage URL 设为 `PUBLIC_ORIGIN`，Authorization callback URL 设为 `PUBLIC_ORIGIN/auth/github/callback`，并在控制台服务环境中设置 `GITHUB_CLIENT_ID` 和 `GITHUB_CLIENT_SECRET`。使用 Compose 时运行 `docker compose up -d --force-recreate console` 载入新配置。GitHub 登录仅读取公开用户资料；GitHub 与 ZeroCat 身份各自管理密钥和规则。
+
 定时更新按用户选择的 IANA 时区每天检查一次。服务重启会补查到期规则。雨云模板发布顺序用于确定目标版本，雨云校验具体实例的升级兼容性。升级请求的受理状态在应用列表中显示，刷新可读取实际安装版本。
 
 Magpie 发布器与平台共享 `RELEASE_FEED` 路径。发布器在确认模板 8197 的版本公开后，原子写入版本号和 Release ID。服务监听文件变更，重启或错过通知时从文件补查。每次按最新公开版本更新。其他模板支持定时更新。

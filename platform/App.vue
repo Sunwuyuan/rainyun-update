@@ -30,7 +30,7 @@ async function load(){
   busy.value=false;
 }
 async function init(){try{user.value=await api('me');keys.value=await api('keys');await load();}catch(e){if(user.value)error.value=e.message;}finally{ready.value=true;}}
-onMounted(()=>{const auth=new URLSearchParams(location.search).get('auth');if(auth){error.value=auth==='setup'?'尚未配置 ZeroCat OAuth 应用':'登录未完成，请重试';history.replaceState({},'','/');}init();});
+onMounted(()=>{const auth=new URLSearchParams(location.search).get('auth');if(auth){error.value=auth==='setup-github'?'GitHub 登录尚未配置':auth==='setup-zerocat'?'ZeroCat 登录尚未配置':'登录未完成，请重试';history.replaceState({},'','/');}init();});
 function add(){label.value='';token.value='';dialog.value='key';}
 function edit(p,a){active.value={keyId:p.keyId,project:p.id,app:a};mode.value=a.rule?.mode||'off';time.value=a.rule?.time||'03:00';zone.value=a.rule?.zone||Intl.DateTimeFormat().resolvedOptions().timeZone;dialog.value='rule';}
 function keyAction(k,action){selected.value=k.id;label.value=k.label;dialog.value=action;}
@@ -55,13 +55,13 @@ async function logout(){try{await api('logout','POST');location.reload();}catch(
 <template><v-app><header><div class="brand"><v-btn v-if="user" icon="mdi-menu" variant="text" aria-label="打开导航菜单" aria-controls="site-navigation" :aria-expanded="drawerOpen" @click="openNavigation"/>雨云云应用自动更新</div>
 <v-menu v-if="user" location="bottom end" :offset="8">
   <template #activator="{props}"><v-btn v-bind="props" icon variant="text" aria-label="账户菜单"><v-avatar size="36" color="primary"><img v-if="user.avatar && !avatarFailed" :src="user.avatar" alt="" referrerpolicy="no-referrer" class="user-avatar" @error="avatarFailed=true"/><v-icon v-else icon="mdi-account" aria-hidden="true"/></v-avatar></v-btn></template>
-  <v-list min-width="190" density="comfortable" rounded="lg"><v-list-item :title="user.name" :subtitle="user.username ? '@'+user.username : 'ZeroCat 账户'"/><v-divider/><v-list-item prepend-icon="mdi-logout" title="注销" @click="logout"/></v-list>
+  <v-list min-width="190" density="comfortable" rounded="lg"><v-list-item :title="user.name" :subtitle="user.username ? '@'+user.username : '当前账户'"/><v-divider/><v-list-item prepend-icon="mdi-logout" title="注销" @click="logout"/></v-list>
 </v-menu></header>
 <dialog v-if="user" id="site-navigation" ref="navigation" class="drawer" aria-label="页面导航" @close="drawerOpen=false" @click="e=>{if(e.target===navigation && e.clientX>=navigation.getBoundingClientRect().right)navigation.close()}">
   <div class="drawer-head"><strong>工作台</strong><v-btn icon="mdi-close" variant="text" aria-label="关闭导航菜单" @click="navigation.close()"/></div>
   <nav aria-label="页面"><a href="#/apps" :aria-current="page==='apps'?'page':undefined" @click="navigation.close()"><v-icon icon="mdi-view-grid-outline"/>云应用</a><a href="#/keys" :aria-current="page==='keys'?'page':undefined" @click="navigation.close()"><v-icon icon="mdi-key-outline"/>密钥管理</a></nav>
 </dialog>
-<main v-if="ready && !user" class="login"><h1>登录工作台</h1><v-btn href="/auth/login" color="primary" size="large" block append-icon="mdi-arrow-right">使用 ZeroCat 登录</v-btn></main>
+<main v-if="ready && !user" class="login"><h1>登录工作台</h1><v-btn href="/auth/login" color="primary" size="large" block append-icon="mdi-arrow-right">使用 ZeroCat 登录</v-btn><v-btn href="/auth/github" variant="outlined" size="large" block prepend-icon="mdi-github" class="mt-3">使用 GitHub 登录</v-btn></main>
 <main v-else-if="user" class="layout">
 <Transition name="page" mode="out-in">
 <section v-if="page==='keys'" key="keys" class="workspace"><div class="heading"><h1>密钥管理</h1><v-btn color="primary" prepend-icon="mdi-plus" @click="add">添加密钥</v-btn></div>
