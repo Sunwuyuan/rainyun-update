@@ -27,7 +27,11 @@ test('OAuth 登录、双账户隔离、多密钥和 Magpie 发布通知',async t
   };
   const alice=await login('alice'),bob=await login('bob');
   assert.deepEqual(await (await api('/api/me',alice)).json(),{name:'alice',avatar:'https://example.com/alice.png'});
-  for(const token of ['test-legacy','rainyun_pat_test']) assert.equal((await api('/api/keys',alice,'POST',{label:'测试',token})).status,201);
+  for(const [token,label] of [['test-legacy','东京账户'],['rainyun_pat_test','test']]) {
+    const created=await api('/api/keys',alice,'POST',{token});assert.equal(created.status,201);assert.equal((await created.json()).label,label);
+  }
+  assert.equal((await api('/api/keys/1',bob,'PATCH',{label:'其他'})).status,404);
+  assert.equal((await (await api('/api/keys/1',alice,'PATCH',{label:'生产'})).json()).label,'生产');
   assert.equal((await (await api('/api/keys',alice)).json()).length,2);
   assert.deepEqual(await (await api('/api/keys',bob)).json(),[]);
   assert.equal((await api('/api/keys/1/projects',bob)).status,404);

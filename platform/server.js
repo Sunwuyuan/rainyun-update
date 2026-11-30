@@ -57,13 +57,23 @@ app.get('/api/me',(req,res)=>res.json({name:req.user.name,avatar:req.user.avatar
 app.post('/api/logout',(req,res)=>{db.prepare('DELETE FROM sessions WHERE token=?').run(hash(req.cookies.session));res.clearCookie('session',options).sendStatus(204);});
 app.get('/api/keys',(req,res)=>res.json(db.prepare('SELECT id,label,kind FROM keys WHERE uid=? ORDER BY id').all(req.user.id)));
 app.post('/api/keys',async(req,res)=>{
-  const label=String(req.body.label||'').trim(),token=String(req.body.token||'').trim();
-  if(!label||label.length>64||!token||token.length>512) throw error(400,'请输入名称和有效密钥');
-  const projects=await inventory(client(token));const kind=token.startsWith('rainyun_pat_')?'新版':'旧版';
+  const token=String(req.body.token||'').trim();
+  if(!token||token.length>512) throw error(400,'请输入有效密钥');
+  const rain=client(token);
+  const projects=await inventory(rain);
+  const profile=await rain.getUser().catch(()=>null);
+  const label=String(profile?.Name||'').trim().slice(0,64)||token.slice(-4);
+  const kind=token.startsWith('rainyun_pat_')?'新版':'旧版';
   const {lastInsertRowid:id}=db.prepare('INSERT INTO keys(uid,label,secret,kind) VALUES(?,?,?,?)').run(req.user.id,label,seal(token,master,req.user.id),kind);
   res.status(201).json({id,label,kind,projects});
 });
 app.use('/api/keys/:id',(req,res,next)=>{req.key=db.prepare('SELECT * FROM keys WHERE id=? AND uid=?').get(req.params.id,req.user.id);if(!req.key) return res.sendStatus(404);next();});
+app.patch('/api/keys/:id',(req,res)=>{
+  const label=typeof req.body.label==='string'?req.body.label.trim():'';
+  if(!label||label.length>64) throw error(400,'名称长度应为 1 至 64 个字符');
+  db.prepare('UPDATE keys SET label=? WHERE id=? AND uid=?').run(label,req.key.id,req.user.id);
+  res.json({id:req.key.id,label});
+});
 app.delete('/api/keys/:id',(req,res)=>{db.prepare('DELETE FROM keys WHERE id=? AND uid=?').run(req.key.id,req.user.id);res.sendStatus(204);});
 app.get('/api/keys/:id/projects',async(req,res)=>{
   const projects=await inventory(client(decrypt(req.key)));const rules=db.prepare('SELECT app,mode,time,zone,status,due FROM rules WHERE k=?').all(req.key.id);

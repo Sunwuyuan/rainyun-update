@@ -13,6 +13,7 @@ globalThis.fetch=async (input,opts={})=>{
   if(!['test-legacy','rainyun_pat_test'].includes(opts.headers['x-api-key']??opts.headers['X-Api-Key'])) return Response.json({code:403},{status:403});
   const page=records=>({TotalRecords:records.length,Records:records});
   const objects={
+    '/user/': (opts.headers['X-Api-Key']==='test-legacy'?{Name:'东京账户'}:{}),
     '/product/rca/project/':page([{ID:21,name:'东京'}]),
     '/product/rca/app/':page([{id:12,install_name:'Magpie',version:'1.0.0',appstore_id:8197},{id:13,install_name:'Other',version:'1.0',appstore_id:2}]),
     '/product/rca/appstore/8197/':{data:{},versions:[{id:45,version:'1.0.1',is_public:true},{id:44,version:'1.0.0',is_public:true}]}

@@ -1,18 +1,52 @@
 <script setup>
-import {ref,onMounted,computed} from 'vue';
+import {ref,onMounted,onUnmounted,computed} from 'vue';
 const user=ref(null),ready=ref(false),keys=ref([]),selected=ref(null),projects=ref([]),busy=ref(false),saving=ref(false),error=ref(''),dialog=ref(''),label=ref(''),token=ref(''),query=ref(''),active=ref(null),mode=ref('off'),time=ref('03:00'),zone=ref('Asia/Shanghai');
 let request=0;
+const page=ref(location.hash==='#/keys'?'keys':'apps');
+const failures=ref([]);
+function navigate(){page.value=location.hash==='#/keys'?'keys':'apps';}
+onMounted(()=>window.addEventListener('hashchange',navigate));
+onUnmounted(()=>window.removeEventListener('hashchange',navigate));
 const avatarFailed=ref(false);
 const current=computed(()=>keys.value.find(k=>k.id===selected.value));
-const visible=computed(()=>projects.value.map(p=>({...p,apps:p.apps.filter(a=>`${p.name} ${a.name} ${a.version}`.toLowerCase().includes(query.value.toLowerCase()))})).filter(p=>p.apps.length||!query.value));
+const visible=computed(()=>projects.value.map(p=>({...p,apps:p.apps.filter(a=>`${p.keyLabel} ${p.name} ${a.name} ${a.version}`.toLowerCase().includes((query.value||'').toLowerCase()))})).filter(p=>p.apps.length||!query.value));
 const zones=Array.from(new Set(['Asia/Shanghai',Intl.DateTimeFormat().resolvedOptions().timeZone,...Intl.supportedValuesOf('timeZone')]));
 async function api(path,method='GET',body){const r=await fetch('/api/'+path,{method,headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});if(!r.ok){if(r.status===401)user.value=null;throw Error((await r.json().catch(()=>({}))).error||'请求失败');}return r.status===204?null:r.json();}
-async function load(id){const seq=++request;selected.value=id;projects.value=[];query.value='';busy.value=!!id;if(!id)return;try{const data=await api(`keys/${id}/projects`);if(seq===request)projects.value=data;}catch(e){if(seq===request)error.value=e.message;}finally{if(seq===request)busy.value=false;}}
-async function init(){try{user.value=await api('me');keys.value=await api('keys');await load(keys.value[0]?.id);}catch(e){if(user.value)error.value=e.message;}finally{ready.value=true;}}
+async function load(){
+  const seq=++request;
+  busy.value=true;
+  const sources=[...keys.value];
+  const results=await Promise.allSettled(sources.map(k=>api(`keys/${k.id}/projects`)));
+  if(seq!==request)return;
+  projects.value=[];failures.value=[];
+  results.forEach((result,i)=>{
+    const k=sources[i];
+    if(result.status==='rejected') failures.value.push(`${k.label}：${result.reason.message}`);
+    else projects.value.push(...result.value.map(p=>({...p,keyId:k.id,keyLabel:k.label})));
+  });
+  busy.value=false;
+}
+async function init(){try{user.value=await api('me');keys.value=await api('keys');await load();}catch(e){if(user.value)error.value=e.message;}finally{ready.value=true;}}
 onMounted(()=>{const auth=new URLSearchParams(location.search).get('auth');if(auth){error.value=auth==='setup'?'尚未配置 ZeroCat OAuth 应用':'登录未完成，请重试';history.replaceState({},'','/');}init();});
 function add(){label.value='';token.value='';dialog.value='key';}
-function edit(p,a){active.value={project:p.id,app:a};mode.value=a.rule?.mode||'off';time.value=a.rule?.time||'03:00';zone.value=a.rule?.zone||Intl.DateTimeFormat().resolvedOptions().timeZone;dialog.value='rule';}
-async function submit(){saving.value=true;try{if(dialog.value==='key'){const k=await api('keys','POST',{label:label.value,token:token.value});token.value='';keys.value.push({id:k.id,label:k.label,kind:k.kind});++request;selected.value=k.id;projects.value=k.projects;query.value='';busy.value=false;}else if(dialog.value==='remove'){await api(`keys/${selected.value}`,'DELETE');keys.value=keys.value.filter(k=>k.id!==selected.value);await load(keys.value[0]?.id);}else{await api(`keys/${selected.value}/rules/${active.value.app.id}`,'PUT',{project:active.value.project,mode:mode.value,time:time.value,zone:zone.value});await load(selected.value);}dialog.value='';}catch(e){error.value=e.message;}finally{saving.value=false;}}
+function edit(p,a){active.value={keyId:p.keyId,project:p.id,app:a};mode.value=a.rule?.mode||'off';time.value=a.rule?.time||'03:00';zone.value=a.rule?.zone||Intl.DateTimeFormat().resolvedOptions().timeZone;dialog.value='rule';}
+function keyAction(k,action){selected.value=k.id;label.value=k.label;dialog.value=action;}
+async function submit(){
+  saving.value=true;
+  try{
+    if(dialog.value==='key'){
+      const k=await api('keys','POST',{token:token.value});
+      keys.value.push({id:k.id,label:k.label});token.value='';
+    }else if(dialog.value==='rename'){
+      const k=await api(`keys/${selected.value}`,'PATCH',{label:label.value});current.value.label=k.label;
+    }else if(dialog.value==='remove'){
+      await api(`keys/${selected.value}`,'DELETE');keys.value=keys.value.filter(k=>k.id!==selected.value);
+    }else{
+      await api(`keys/${active.value.keyId}/rules/${active.value.app.id}`,'PUT',{project:active.value.project,mode:mode.value,time:time.value,zone:zone.value});
+    }
+    dialog.value='';await load();
+  }catch(e){error.value=e.message;}finally{saving.value=false;}
+}
 async function logout(){try{await api('logout','POST');location.reload();}catch(e){error.value=e.message;}}
 </script>
 <template><v-app><header><div class="brand"><span class="brand-mark"><v-icon icon="mdi-cloud-sync-outline" size="23"/></span>雨云云应用自动更新</div>
@@ -21,11 +55,13 @@ async function logout(){try{await api('logout','POST');location.reload();}catch(
   <v-list min-width="190" density="comfortable" rounded="lg"><v-list-subheader>{{user.name}}</v-list-subheader><v-divider/><v-list-item prepend-icon="mdi-logout" title="注销" @click="logout"/></v-list>
 </v-menu></header>
 <main v-if="ready && !user" class="login"><div class="login-icon"><v-icon icon="mdi-cloud-key-outline" size="34"/></div><h1>登录工作台</h1><p>使用 ZeroCat 账户管理云应用更新</p><v-btn href="/auth/login" color="primary" size="large" block append-icon="mdi-arrow-right">使用 ZeroCat 登录</v-btn></main>
-<main v-else-if="user" class="layout"><aside><div class="aside-head"><h2>我的密钥</h2><v-btn icon="mdi-plus" variant="text" size="small" aria-label="添加密钥" @click="add"/></div><button v-for="k in keys" :key="k.id" class="key" :class="{chosen:k.id===selected}" @click="load(k.id)"><v-icon icon="mdi-key-outline"/><span>{{k.label}}</span><small>{{k.kind}}</small></button></aside>
-<section class="workspace"><div class="heading"><h1>云应用</h1><div v-if="current"><v-btn icon="mdi-refresh" variant="text" aria-label="刷新项目" :loading="busy" @click="load(selected)"/><v-btn icon="mdi-key-remove-outline" variant="text" aria-label="移除密钥" @click="dialog='remove'"/></div></div>
-<div v-if="!current" class="empty"><v-icon icon="mdi-key-outline" size="38"/><h2>连接雨云账户</h2><v-btn color="primary" @click="add">添加密钥</v-btn></div>
-<template v-else><v-text-field v-model="query" prepend-inner-icon="mdi-magnify" label="搜索项目或应用" density="compact" hide-details clearable @click:clear="query=''"/><v-progress-linear v-if="busy" indeterminate color="primary"/><div v-if="!busy&&!visible.length" class="empty">{{query?'没有匹配的应用':'暂无云应用项目'}}</div>
-<article v-for="p in visible" :key="p.id"><div class="project"><h2>{{p.name}}</h2><small>{{p.region}}</small></div><div v-if="!p.apps.length" class="row">项目中暂无应用</div><div v-for="a in p.apps" :key="a.id" class="row"><v-icon icon="mdi-cube-outline"/><div class="app-name"><strong>{{a.name}}</strong><small>{{a.version}} · #{{a.id}}</small><small v-if="a.rule?.status">{{a.rule.status}}</small></div><v-btn variant="tonal" :color="a.rule?'primary':undefined" append-icon="mdi-chevron-right" @click="edit(p,a)">{{a.rule?.mode==='live'?'实时更新':a.rule?.mode==='daily'?`每天 ${a.rule.time}`:'设置更新'}}</v-btn></div></article></template></section></main>
-<v-dialog :model-value="!!dialog" max-width="440" :persistent="saving" @update:model-value="v=>{if(!v){dialog='';token=''}}"><v-card rounded="lg" class="pa-5"><v-card-title>{{dialog==='key'?'添加雨云密钥':dialog==='remove'?'移除密钥':active?.app.name}}</v-card-title><v-form @submit.prevent="submit"><v-card-text v-if="dialog==='key'"><v-text-field v-model="label" label="密钥名称" maxlength="64" required/><v-text-field v-model="token" label="雨云 API 密钥（新版或旧版）" type="password" autocomplete="off" required/></v-card-text><v-card-text v-else-if="dialog==='remove'">移除「{{current?.label}}」及其更新规则？</v-card-text><v-card-text v-else-if="active"><v-radio-group v-model="mode" label="更新方式"><v-radio label="关闭" value="off"/><v-radio label="定时更新" value="daily"/><v-radio v-if="active.app.realtime" label="Magpie 发版后立即更新" value="live"/></v-radio-group><template v-if="mode==='daily'"><v-text-field type="time" label="每日更新时间" v-model="time" required/><v-autocomplete label="时区" v-model="zone" :items="zones" required/></template></v-card-text><v-card-actions><v-spacer/><v-btn :disabled="saving" @click="dialog='';token=''">取消</v-btn><v-btn type="submit" variant="flat" color="primary" :loading="saving">{{dialog==='remove'?'移除':'保存'}}</v-btn></v-card-actions></v-form></v-card></v-dialog>
+<main v-else-if="user" class="layout"><aside><nav aria-label="工作台"><a href="#/apps" class="key" :class="{chosen:page==='apps'}"><v-icon icon="mdi-view-grid-outline"/>云应用</a><a href="#/keys" class="key" :class="{chosen:page==='keys'}"><v-icon icon="mdi-key-outline"/>密钥管理</a></nav></aside>
+<section v-if="page==='keys'" class="workspace"><div class="heading"><h1>密钥管理</h1><v-btn color="primary" prepend-icon="mdi-plus" @click="add">添加密钥</v-btn></div>
+<article v-if="keys.length"><div v-for="k in keys" :key="k.id" class="row"><v-icon icon="mdi-key-outline"/><strong class="app-name">{{k.label}}</strong><v-btn variant="text" @click="keyAction(k,'rename')">重命名</v-btn><v-btn variant="text" @click="keyAction(k,'remove')">移除</v-btn></div></article><div v-else class="empty">暂无雨云密钥</div></section>
+<section v-else class="workspace"><div class="heading"><h1>云应用</h1><v-btn v-if="keys.length" icon="mdi-refresh" variant="text" aria-label="刷新所有项目" :loading="busy" @click="load"/></div>
+<div v-if="!keys.length" class="empty"><v-icon icon="mdi-key-outline" size="38"/><h2>连接雨云账户</h2><v-btn color="primary" href="#/keys">管理密钥</v-btn></div>
+<template v-else><v-text-field v-model="query" prepend-inner-icon="mdi-magnify" label="搜索项目或应用" density="compact" hide-details clearable @click:clear="query=''"/><v-progress-linear v-if="busy" indeterminate color="primary"/><div v-for="msg in failures" :key="msg" role="status">{{msg}}</div><div v-if="!busy&&!visible.length&&!failures.length" class="empty">{{query?'没有匹配的应用':'暂无云应用项目'}}</div>
+<article v-for="p in visible" :key="`${p.keyId}-${p.id}`"><div class="project"><h2>{{p.name}}</h2><small>{{p.keyLabel}} · {{p.region}}</small></div><div v-if="!p.apps.length" class="row">项目中暂无应用</div><div v-for="a in p.apps" :key="a.id" class="row"><v-icon icon="mdi-cube-outline"/><div class="app-name"><strong>{{a.name}}</strong><small>{{a.version}} · #{{a.id}}</small><small v-if="a.rule?.status">{{a.rule.status}}</small></div><v-btn variant="tonal" :color="a.rule?'primary':undefined" append-icon="mdi-chevron-right" @click="edit(p,a)">{{a.rule?.mode==='live'?'实时更新':a.rule?.mode==='daily'?`每天 ${a.rule.time}`:'设置更新'}}</v-btn></div></article></template></section></main>
+<v-dialog :model-value="!!dialog" max-width="440" :persistent="saving" @update:model-value="v=>{if(!v){dialog='';token=''}}"><v-card rounded="lg" class="pa-5"><v-card-title>{{dialog==='key'?'添加雨云密钥':dialog==='rename'?'重命名密钥':dialog==='remove'?'移除密钥':active?.app.name}}</v-card-title><v-form @submit.prevent="submit"><v-card-text v-if="dialog==='key'"><v-text-field v-model="token" label="雨云 API 密钥" type="password" autocomplete="off" required/></v-card-text><v-card-text v-else-if="dialog==='rename'"><v-text-field v-model="label" label="密钥名称" maxlength="64" required/></v-card-text><v-card-text v-else-if="dialog==='remove'">移除「{{current?.label}}」及其更新规则？</v-card-text><v-card-text v-else-if="active"><v-radio-group v-model="mode" label="更新方式"><v-radio label="关闭" value="off"/><v-radio label="定时更新" value="daily"/><v-radio v-if="active.app.realtime" label="Magpie 发版后立即更新" value="live"/></v-radio-group><template v-if="mode==='daily'"><v-text-field type="time" label="每日更新时间" v-model="time" required/><v-autocomplete label="时区" v-model="zone" :items="zones" required/></template></v-card-text><v-card-actions><v-spacer/><v-btn :disabled="saving" @click="dialog='';token=''">取消</v-btn><v-btn type="submit" variant="flat" color="primary" :loading="saving">{{dialog==='remove'?'移除':'保存'}}</v-btn></v-card-actions></v-form></v-card></v-dialog>
 <v-snackbar :model-value="!!error" :timeout="8000" @update:model-value="error=''">{{error}}<template #actions><v-btn @click="error=''">关闭</v-btn></template></v-snackbar></v-app></template>
 <style src="./console.css"></style>
