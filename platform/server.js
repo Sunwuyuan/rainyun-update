@@ -2,6 +2,7 @@ import express from 'express';
 import cookies from 'cookie-parser';
 import {randomBytes,createHash} from 'node:crypto';
 import path from 'node:path';
+import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {openStore,hash,seal,unseal} from './store.js';
 import {inventory,client,magpieTemplate,nextDaily} from './updates.js';
@@ -77,6 +78,11 @@ for(const provider of providers) {
     }catch{res.redirect('/?auth=failed');}
   });
 }
+app.get('/api/magpie/history',async(req,res)=>{
+  const feed=process.env.RELEASE_FEED||'/var/lib/magpie-release-feed/current.json';
+  try {res.json(JSON.parse(await readFile(path.join(path.dirname(feed),'history.json'),'utf8')).entries);}
+  catch(e){if(e.code==='ENOENT') return res.status(503).json({error:'版本记录正在同步'});throw e;}
+});
 app.use('/api',(req,res,next)=>{req.user=db.prepare('SELECT users.* FROM sessions JOIN users ON users.id=uid WHERE token=? AND expires>?').get(hash(req.cookies.session||''),Date.now());if(!req.user) return res.status(401).json({error:'请登录'});next();});
 app.get('/api/me',(req,res)=>res.json({name:req.user.name,avatar:req.user.avatar,username:req.user.username}));
 app.post('/api/logout',(req,res)=>{db.prepare('DELETE FROM sessions WHERE token=?').run(hash(req.cookies.session));res.clearCookie('session',options).sendStatus(204);});

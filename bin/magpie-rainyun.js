@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 import { RainyunClient } from '../src/rainyun.js';
 import { RegistryClient } from '../src/ghcr.js';
 import { readJson, writeJsonAtomic, compareVersions } from '../src/util.js';
@@ -73,7 +74,7 @@ async function publish(payload, versions) {
     }
   }
   console.log(`已确认公开版本 ${version}，Release ID ${release.id}`);
-  return true;
+  return release;
 }
 
 async function main([command = 'sync', arg, target]) {
@@ -110,12 +111,22 @@ async function main([command = 'sync', arg, target]) {
     const payload = await readJson(output) || await stage(version);
     if (payload) ready.push(payload);
   }
-  if (!ready.length || Date.now() < (state.retryAt || 0)) return;
+  const historyFile = template === 8197 && process.env.RELEASE_FEED && path.join(path.dirname(process.env.RELEASE_FEED), 'history.json');
+  const history = historyFile ? await readJson(historyFile) : null;
+  const refreshHistory = historyFile && (!history || Date.now() - history.checked > 300000 || ready.length);
+  if (!refreshHistory && (!ready.length || Date.now() < (state.retryAt || 0))) return;
   const {versions} = await api.getTemplate(template);
+  const publicVersions = (versions ?? []).filter(v => v.is_public && stable.test(v.version));
+  if (refreshHistory) await saveHistory(historyFile, history, publicVersions);
+  if (Date.now() < (state.retryAt || 0)) return;
   for (const payload of ready) {
     const version = payload.version;
     try {
-      await publish(payload, versions);
+      const release = await publish(payload, versions);
+      if (historyFile && !publicVersions.some(v => v.id === release.id)) {
+        publicVersions.push({id:release.id,version});
+        await saveHistory(historyFile, await readJson(historyFile), publicVersions);
+      }
       state.done.push(version);
       state.pending = state.pending.filter(item => item !== version);
       await writeJsonAtomic(stateFile, state);
@@ -127,6 +138,31 @@ async function main([command = 'sync', arg, target]) {
       throw error;
     }
   }
+}
+
+async function saveHistory(file, previous, versions) {
+  const entries = [];
+  for (const {id,version} of versions) {
+    let entry = previous?.entries.find(item => item.version === version && item.publishedAt);
+    if (!entry) {
+      entry = {version, notes:[], publishedAt:null};
+      try {
+        const response = await fetch(`https://api.github.com/repos/yetone/magpie/releases/tags/v${version}`, {
+          headers:process.env.GITHUB_TOKEN ? {Authorization:`Bearer ${process.env.GITHUB_TOKEN}`} : {}, signal:AbortSignal.timeout(5000)
+        });
+        if (response.ok) {
+          const upstream = await response.json();
+          const parts = (upstream.body || '').split('<!-- lang:zh -->');
+          const changes = parts.at(-1).split(/^#{1,6}\s+(?:安装|Install)\s*$/mi)[0];
+          entry.notes = changes.split('\n').filter(line => /^[-*] /.test(line)).map(line => line.slice(2).trim());
+          entry.publishedAt = upstream.published_at;
+        }
+      } catch { /* Retry missing upstream metadata on the next refresh. */ }
+    }
+    entries.push({...entry,id});
+  }
+  entries.sort((a,b)=>compareVersions(b.version,a.version));
+  await writeJsonAtomic(file,{checked:Date.now(),entries},{mode:0o644});
 }
 
 main(process.argv.slice(2)).catch(error => { console.error(error.message); process.exitCode = 1; });

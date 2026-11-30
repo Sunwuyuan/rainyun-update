@@ -1,13 +1,15 @@
 <script setup>
+import MagpieHistory from './MagpieHistory.vue';
 import {ref,onMounted,onUnmounted,computed} from 'vue';
 const user=ref(null),ready=ref(false),keys=ref([]),selected=ref(null),projects=ref([]),busy=ref(false),saving=ref(false),error=ref(''),dialog=ref(''),label=ref(''),token=ref(''),query=ref(''),active=ref(null),mode=ref('off'),time=ref('03:00'),zone=ref('Asia/Shanghai');
 let request=0;
-const page=ref(location.hash==='#/keys'?'keys':'apps');
+function routePage(){return ({'#/keys':'keys','#/magpie':'magpie'})[location.hash]||'apps';}
+const page=ref(routePage());
 const failures=ref([]);
 const navigation=ref(null);
 const drawerOpen=ref(false);
 function openNavigation(){navigation.value.showModal();drawerOpen.value=true;}
-function navigate(){navigation.value?.close();page.value=location.hash==='#/keys'?'keys':'apps';}
+function navigate(){navigation.value?.close();page.value=routePage();}
 onMounted(()=>window.addEventListener('hashchange',navigate));
 onUnmounted(()=>window.removeEventListener('hashchange',navigate));
 const avatarFailed=ref(false);
@@ -59,12 +61,13 @@ async function logout(){try{await api('logout','POST');location.reload();}catch(
 </v-menu></header>
 <dialog v-if="user" id="site-navigation" ref="navigation" class="drawer" aria-label="页面导航" @close="drawerOpen=false" @click="e=>{if(e.target===navigation && e.clientX>=navigation.getBoundingClientRect().right)navigation.close()}">
   <div class="drawer-head"><strong>工作台</strong><v-btn icon="mdi-close" variant="text" aria-label="关闭导航菜单" @click="navigation.close()"/></div>
-  <nav aria-label="页面"><a href="#/apps" :aria-current="page==='apps'?'page':undefined" @click="navigation.close()"><v-icon icon="mdi-view-grid-outline"/>云应用</a><a href="#/keys" :aria-current="page==='keys'?'page':undefined" @click="navigation.close()"><v-icon icon="mdi-key-outline"/>密钥管理</a></nav>
+  <nav aria-label="页面"><a href="#/apps" :aria-current="page==='apps'?'page':undefined" @click="navigation.close()"><v-icon icon="mdi-view-grid-outline"/>云应用</a><a href="#/keys" :aria-current="page==='keys'?'page':undefined" @click="navigation.close()"><v-icon icon="mdi-key-outline"/>密钥管理</a><a href="#/magpie" :aria-current="page==='magpie'?'page':undefined" @click="navigation.close()"><v-icon icon="mdi-history"/>Magpie 更新历史</a></nav>
 </dialog>
-<main v-if="ready && !user" class="login"><h1>登录工作台</h1><v-btn href="/auth/login" color="primary" size="large" block append-icon="mdi-arrow-right">使用 ZeroCat 登录</v-btn><v-btn href="/auth/github" variant="outlined" size="large" block prepend-icon="mdi-github" class="mt-3">使用 GitHub 登录</v-btn></main>
-<main v-else-if="user" class="layout">
+<main v-if="ready && !user && page!=='magpie'" class="login"><h1>登录工作台</h1><v-btn href="/auth/login" color="primary" size="large" block append-icon="mdi-arrow-right">使用 ZeroCat 登录</v-btn><v-btn href="/auth/github" variant="outlined" size="large" block prepend-icon="mdi-github" class="mt-3">使用 GitHub 登录</v-btn><v-btn href="#/magpie" variant="text" block class="mt-3">Magpie 更新历史</v-btn></main>
+<main v-else-if="user || page==='magpie'" class="layout">
 <Transition name="page" mode="out-in">
-<section v-if="page==='keys'" key="keys" class="workspace"><div class="heading"><h1>密钥管理</h1><v-btn color="primary" prepend-icon="mdi-plus" @click="add">添加密钥</v-btn></div>
+<MagpieHistory v-if="page==='magpie'" key="magpie"/>
+<section v-else-if="page==='keys'" key="keys" class="workspace"><div class="heading"><h1>密钥管理</h1><v-btn color="primary" prepend-icon="mdi-plus" @click="add">添加密钥</v-btn></div>
 <article v-if="keys.length"><div v-for="k in keys" :key="k.id" class="row"><v-icon icon="mdi-key-outline"/><strong class="app-name">{{k.label}}</strong><v-btn variant="text" @click="keyAction(k,'rename')">重命名</v-btn><v-btn variant="text" @click="keyAction(k,'remove')">移除</v-btn></div></article><div v-else class="empty">暂无雨云密钥</div></section>
 <section v-else key="apps" class="workspace"><div class="heading"><h1>云应用</h1><v-btn v-if="keys.length" icon="mdi-refresh" variant="text" aria-label="刷新所有项目" :loading="busy" @click="load"/></div>
 <div v-if="!keys.length" class="empty"><v-icon icon="mdi-key-outline" size="38"/><h2>连接雨云账户</h2><v-btn color="primary" href="#/keys">管理密钥</v-btn></div>
