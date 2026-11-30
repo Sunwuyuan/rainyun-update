@@ -63,7 +63,8 @@ test('OAuth 登录、双账户隔离、多密钥和 Magpie 发布通知',async t
   assert.equal((await api('/api/keys/1/hooks/13/configure',alice,'POST',{project:21})).status,409);
   assert.equal((await api(manage+'/configure',bob,'POST',{project:21})).status,404);
   const configured=await configure();assert.equal(configured.status,200);
-  const {url}=await configured.json();assert.equal((await (await configure()).json()).url,url);
+  const {url,restartRequested}=await configured.json();assert.equal(restartRequested,true);
+  assert.deepEqual(await (await configure()).json(),{url,restartRequested:false});
   const oldHook=new URL(url).pathname,hook=await createHook();
   assert.equal((await (await configure()).json()).url,origin+hook);
   for(let i=0;i<2;i++) assert.equal((await (await api(manage,alice)).json()).url,origin+hook);

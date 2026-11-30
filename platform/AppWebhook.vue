@@ -20,7 +20,7 @@ async function configure(){
   try {
     const result=await props.call(`keys/${keyId}/hooks/${app.id}/configure`,'POST',{project});
     link.value=result.url;app.webhook=true;
-    message.value=result.manual?'雨云未向此密钥开放容器详情接口（30093）。请复制下方链接，粘贴到 Magpie 设置 › 关于 › 高级 › 更新 Webhook，Token 留空。':'已配置。若雨云提示需要重启，请重启应用。Magpie 设置中手填的地址优先生效。';
+    message.value=result.manual?'雨云未向此密钥开放容器详情接口（30093）。请复制下方链接，粘贴到 Magpie 设置 › 关于 › 高级 › 更新 Webhook，Token 留空。':result.restartRequested?'Webhook 已配置，雨云已受理应用重启。':'Webhook 已配置，当前无需重启。';
   } catch(e){const failure=e.message;await change('GET');message.value=failure;}
   finally{busy.value=false;}
 }

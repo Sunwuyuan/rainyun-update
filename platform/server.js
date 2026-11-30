@@ -238,7 +238,16 @@ app.post('/api/keys/:id/hooks/:app/configure',async(req,res)=>{
     await configureRequest(rain,'PATCH',`/product/rca/app/${id}/${container.id}/`,{body:{config_scope:'env',env_list}});
   }
   if(!await db.one('SELECT 1 FROM webhooks WHERE digest=$1',hook.digest)) throw error(409,'链接在配置期间已变更，请重新配置');
-  res.json({url:hookUrl(credential)});
+  const restartRequested=changed || container.restart_required===true || instance.restart_required===true;
+  if(restartRequested){
+    try {await rain.restartApp(id);}
+    catch(e){
+      if(e.name!=='RainyunError') throw e;
+      const hint=e.status===403?'；请检查 rca:app:control 权限':'';
+      throw error(424,`Webhook 配置已保存，重启请求未获确认：${rainyunFailure(e)}${hint}`);
+    }
+  }
+  res.json({url:hookUrl(credential),restartRequested});
 });
 app.delete('/api/keys/:id/hooks/:app',async(req,res)=>{
   await db.run('DELETE FROM webhooks WHERE k=$1 AND app=$2',req.key.id,req.params.app);res.sendStatus(204);

@@ -33,7 +33,11 @@ globalThis.fetch=async (input,opts={})=>{
     const {config_scope,env_list}=JSON.parse(opts.body);
     assert.equal(opts.method,'PATCH');assert.equal(config_scope,'env');assert.deepEqual(env_list[0],{key:'KEEP',value:'original'});
     assert.equal(env_list[1].value,process.env.PUBLIC_ORIGIN+'/hooks/magpie/12');assert.match(env_list[2].value,/^[\w-]{43}$/);
-    assert.notDeepEqual(container.env,env_list);container.env=env_list;return Response.json({code:200,data:'ok'});
+    assert.notDeepEqual(container.env,env_list);container.env=env_list;container.restart_required=true;return Response.json({code:200,data:'ok'});
+  }
+  if(u.pathname==='/product/rca/app/12/restart'){
+    assert.equal(opts.method,'POST');assert.equal(container.restart_required,true);container.restart_required=false;
+    return Response.json({code:200,data:'ok'});
   }
   if(u.pathname==='/product/rca/app/13/upgrade') return Response.json({code:JSON.parse(opts.body).release_id===80?200:400,data:'ok'});
   if(u.pathname==='/product/rca/app/12/upgrade') {fs.appendFileSync(process.env.TEST_LOG,opts.body+'\n');return Response.json({code:200,data:'ok'});}
