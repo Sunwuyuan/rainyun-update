@@ -193,17 +193,27 @@ app.post('/api/keys/:id/hooks/:app',async(req,res)=>{
   await db.run(`INSERT INTO webhooks(k,app,project,template,digest,"encryptedToken") VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(k,app) DO UPDATE SET project=excluded.project,template=excluded.template,digest=excluded.digest,"encryptedToken"=excluded."encryptedToken"`,req.key.id,appId,project,instance.appstore_id,hash(token),encrypted(token));
   res.status(201).json({url:hookUrl(token)});
 });
+async function configureRequest(rain,method,path,options){
+  try {return await rain.request(method,path,options);}
+  catch(e){
+    if(e.name!=='RainyunError') throw e;
+    const stage=method==='GET'?'读取容器详情':'写入容器环境变量';
+    const permission=method==='PATCH' && (e.status===403||Number(e.apiCode)===403)?'；请检查 rca:app:write 权限':'';
+    throw error(424,`${stage}失败：${rainyunFailure(e)}${permission}`);
+  }
+}
 app.post('/api/keys/:id/hooks/:app/configure',async(req,res)=>{
   const id=Number(req.params.app),project=req.body?.project;
   if(!Number.isSafeInteger(id)||id<1||!Number.isSafeInteger(project)||project<1) throw error(400,'实例参数无效');
   const rain=client(decrypt(req.key));
-  const {Data:instance}=await rain.request('GET',`/product/rca/app/${id}/`);
+  const detail=await configureRequest(rain,'GET',`/product/rca/app/${id}/`);
+  const instance=detail?.Data??detail;
   if(instance?.id!==id||instance.project_id!==project) throw error(404,'未找到此应用');
   const containers=magpieContainers(instance);
   if(containers.length!==1) throw error(409,'无法确定唯一的 Magpie 容器');
   const container=containers[0];
   const tag=container.image.match(/:v?(\d+\.\d+\.\d+)(?:@|$)/)?.[1];
-  if(tag && compareVersions(tag,'0.1.5175')<0) throw error(409,'请先将 Magpie 更新到 v0.1.5175 或更高版本');
+  if(tag && compareVersions(tag,'0.1.5175')<0) throw error(409,`此容器运行 v${tag}。请先点击「立即更新」，升级到 v0.1.5175 或更高版本后再配置`);
   if(!Array.isArray(container.env)||container.env.some(e=>!e?.key||typeof e.value!=='string'||/^[*•]+$/.test(e.value))) throw error(409,'无法完整读取环境变量，请检查雨云密钥权限');
   const k=req.key.id, context=hookContext(req.user.id,k,id), token=nonce();
   await db.run(`INSERT INTO webhooks(k,app,project,template,digest,"encryptedToken") VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(k,app) DO NOTHING`,k,id,project,instance.appstore_id,hash(token),seal(token,master,context));
@@ -214,7 +224,7 @@ app.post('/api/keys/:id/hooks/:app/configure',async(req,res)=>{
   const changed=Object.entries(settings).some(([key,value])=>container.env.filter(e=>e.key===key).length!==1||!container.env.some(e=>e.key===key&&e.value===value));
   if(changed){
     const env_list=container.env.filter(e=>!Object.hasOwn(settings,e.key)).concat(Object.entries(settings).map(([key,value])=>({key,value})));
-    await rain.request('PATCH',`/product/rca/app/${id}/${container.id}/`,{body:{config_scope:'env',env_list}});
+    await configureRequest(rain,'PATCH',`/product/rca/app/${id}/${container.id}/`,{body:{config_scope:'env',env_list}});
   }
   if(!await db.one('SELECT 1 FROM webhooks WHERE digest=$1',hook.digest)) throw error(409,'链接在配置期间已变更，请重新配置');
   res.json({url:hookUrl(credential)});

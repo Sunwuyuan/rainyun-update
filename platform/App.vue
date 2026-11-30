@@ -20,7 +20,21 @@ const projectFilter=ref('');
 const projectKey=p=>`${p.keyId}-${p.id}`;
 const visible=computed(()=>projects.value.filter(p=>!projectFilter.value || projectKey(p)===projectFilter.value).map(p=>({...p,apps:p.apps.filter(a=>`${p.keyLabel} ${p.name} ${a.name} ${a.version}`.toLowerCase().includes((query.value||'').toLowerCase()))})).filter(p=>p.apps.length||!query.value));
 const zones=Array.from(new Set(['Asia/Shanghai',Intl.DateTimeFormat().resolvedOptions().timeZone,...Intl.supportedValuesOf('timeZone')]));
-async function api(path,method='GET',body){const r=await fetch('/api/'+path,{method,headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});if(!r.ok){if(r.status===401)user.value=null;throw Error((await r.json().catch(()=>({}))).error||'请求失败');}return r.status===204?null:r.json();}
+async function api(path,method='GET',body){
+  let response;
+  try {
+    response=await fetch('/api/'+path,{method,headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});
+  } catch {throw Error('无法连接 RCA Update，请检查网络后重试');}
+  if(response.status===204) return null;
+  const payload=await response.json().catch(()=>null);
+  if(!response.ok){
+    if(response.status===401) user.value=null;
+    const hints={401:'登录已过期，请重新登录',403:'本站拒绝了请求',404:'找不到请求的资源',502:'网关无法连接服务',504:'网关等待服务响应超时'};
+    throw Error(payload?.error||`${hints[response.status]||'服务未能处理请求'}（HTTP ${response.status}）`);
+  }
+  if(payload===null) throw Error(`服务返回了无效响应（HTTP ${response.status}）`);
+  return payload;
+}
 async function load(){
   const seq=++request;
   busy.value=true;
