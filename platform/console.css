@@ -53,3 +53,35 @@ article { background:var(--surface); margin-top:24px; border-block:1px solid var
   .drawer[open] { transform:translateX(0) }
   @starting-style { .drawer[open] { transform:translateX(-100%) } }
 }
+header { position:sticky; top:0; z-index:4; flex-shrink:0 }
+.layout { width:min(1320px,100%); padding-inline:clamp(16px,4vw,64px) }
+.workspace:not(.apps-page) { max-width:960px; margin-inline:auto }
+.heading { gap:20px; margin-bottom:28px }
+.heading h1 { font-weight:500 }
+.app-tools { display:flex; align-items:center; gap:8px; width:min(420px,55%) }
+.app-tools .v-field { border-radius:24px }
+.project-results { min-width:0 }
+.workspace article,.empty,.login { background:var(--surface); border:1px solid var(--line); border-radius:20px }
+.workspace article { overflow:hidden; margin-top:16px }
+.project-results article:first-of-type { margin-top:0 }
+.project { padding:16px 24px; min-height:60px }
+.project h2 { min-width:0; overflow-wrap:anywhere; font-weight:600 }
+.row { min-height:72px; padding:16px 24px }
+.row>.v-icon { background:var(--section); width:36px; height:36px; border-radius:12px }
+.login { width:min(428px,calc(100% - 32px)); padding:clamp(24px,4vw,40px) }
+.drawer { border-radius:0 24px 24px 0 }
+.drawer nav a { border-radius:28px; min-height:52px }
+.project-index { display:none }
+@media(min-width:1000px) {
+  .project-layout.has-index { display:grid; grid-template-columns:clamp(208px,19vw,256px) minmax(0,1fr); gap:24px; align-items:start }
+  .project-index { display:block; position:sticky; top:88px; max-height:calc(100dvh - 112px); overflow:auto; background:var(--section); border-radius:20px; padding:8px }
+  .project-index .v-list-item { border-radius:16px }
+  .reset-project { display:none }
+}
+@media(max-width:700px) {
+  .apps-page>.heading { flex-wrap:wrap; gap:12px }
+  .app-tools { width:100% }
+  .row,.project { padding:12px 16px }
+  .instance-actions { padding-left:0 }
+  .workspace article { border-radius:16px }
+}
