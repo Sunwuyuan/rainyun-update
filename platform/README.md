@@ -1,10 +1,10 @@
 # 雨云云应用自动更新
 
-Node.js 22.23、SQLite、Vue 3 和 Vuetify 3。每个 ZeroCat 账户可以连接多把雨云密钥，按项目配置每个实例的更新方式。用户退出后，服务端继续执行规则。新版密钥需具有项目、应用及模板读取权限，以及应用升级权限。
+Node.js 22.23、PostgreSQL、Vue 3 和 Vuetify 3。每个 ZeroCat 账户可以连接多把雨云密钥，按项目配置每个实例的更新方式。用户退出后，服务端继续执行规则。新版密钥需具有项目、应用及模板读取权限，以及应用升级权限。
 
 ## 运行
 
-在本目录执行 `npm ci` 和 `npm run build`。复制 `.env.example` 为 `.env`，用 `openssl rand -base64 32` 生成加密密钥，填入 `KEY_ENCRYPTION_KEY`。持久化 SQLite 所在目录并单独备份此密钥。运行 `npm start` 后，服务监听 `127.0.0.1:4381`。
+在本目录执行 `npm ci` 和 `npm run build`。复制 `.env.example` 为 `.env`，用 `openssl rand -base64 32` 生成加密密钥，填入 `KEY_ENCRYPTION_KEY`。将 `DATABASE_URL` 指向本机 PostgreSQL 的专用数据库，并单独备份加密密钥。从旧版升级时，先停止控制台，再执行 `node --env-file=.env migrate-sqlite.js /path/to/platform.sqlite`，导入脚本在同一事务内核对数据。运行 `npm start` 后，服务监听 `127.0.0.1:4381`。
 
 在 ZeroCat 账户的 OAuth 应用管理中注册应用，权限为 `user:read`。`PUBLIC_ORIGIN` 填用户实际访问的站点地址，注册地址为该地址加 `/auth/callback`。客户端凭据仅配置在服务端。生产站点通过 HTTPS 反向代理到上述端口。
 

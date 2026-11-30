@@ -14,11 +14,11 @@ export function scheduler(db, decrypt, feed) {
         let event;
         try { event=JSON.parse(readFileSync(feed,'utf8')); } catch(e) { if(e.code!=='ENOENT') console.error('发布记录读取失败'); }
         const now=Date.now();
-        const rules=db.prepare(`SELECT rules.*,keys.uid,keys.secret FROM rules JOIN keys ON keys.id=k WHERE due<=? AND (mode='daily' OR lastRelease<?) ORDER BY due`).all(now,event?.id||0);
+        const rules=await db.all(`SELECT rules.*,keys.uid,keys.secret FROM rules JOIN keys ON keys.id=k WHERE due<=$1 AND (mode='daily' OR "lastRelease"<$2) ORDER BY due`,now,event?.id||0);
         for(const rule of rules) {
           const api=client(decrypt(rule));
-          const current=()=>db.prepare('SELECT * FROM rules WHERE k=? AND app=?').get(rule.k,rule.app);
-          const unchanged=()=>{const r=current();return r && r.due===rule.due && r.mode===rule.mode && r.time===rule.time && r.zone===rule.zone;};
+          const current=()=>db.one('SELECT * FROM rules WHERE k=$1 AND app=$2',rule.k,rule.app);
+          const unchanged=async()=>{const r=await current();return r && r.due===rule.due && r.mode===rule.mode && r.time===rule.time && r.zone===rule.zone;};
           try {
             const apps=(await api.listApps(rule.project,{maxPages:Infinity})).records;
             const app=apps.find(a=>a.id===rule.app && a.appstore_id===rule.template);
@@ -34,16 +34,18 @@ export function scheduler(db, decrypt, feed) {
               target=target && published.id>list.find(v=>v.version===app.version)?.id ? published:null;
             }
             if(!list.some(v=>v.version===app.version)) throw Error('无法确定当前版本的升级顺序');
-            if(!unchanged()) continue;
+            if(!await unchanged()) continue;
             let status='已检查，当前版本无需更新';
             if(target && target.id!==rule.lastRelease) {
               await submitUpgrade(api,app.id,target.id);
               status=`已提交升级至 ${target.version}`;
             }
-            if(unchanged()) db.prepare('UPDATE rules SET lastRelease=?, due=?, status=? WHERE k=? AND app=?').run(rule.mode==='live'?event.id:(target?.id??rule.lastRelease),rule.mode==='daily'?nextDaily(rule.time,rule.zone):0,status,rule.k,rule.app);
+            await db.log(rule.uid,rule.app,rule.mode,status);
+            if(await unchanged()) await db.run('UPDATE rules SET "lastRelease"=$1, due=$2, status=$3 WHERE k=$4 AND app=$5',rule.mode==='live'?event.id:(target?.id??rule.lastRelease),rule.mode==='daily'?nextDaily(rule.time,rule.zone):0,status,rule.k,rule.app);
           } catch(e) {
             const status=rainyunFailure(e);
-            if(unchanged()) db.prepare('UPDATE rules SET due=?,status=? WHERE k=? AND app=?').run(Date.now()+300000,status,rule.k,rule.app);
+            await db.log(rule.uid,rule.app,rule.mode,status);
+            if(await unchanged()) await db.run('UPDATE rules SET due=$1,status=$2 WHERE k=$3 AND app=$4',Date.now()+300000,status,rule.k,rule.app);
           }
         }
       } while(requested);

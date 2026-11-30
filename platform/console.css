@@ -29,6 +29,11 @@ article { background:white; margin-top:24px; border-block:1px solid #d4d5cf }
 .empty h2 { margin:12px 0 20px }
 .login { margin:auto; width:min(352px,calc(100% - 40px)) }
 .login h1 { margin-bottom:24px }
+.instance-actions { display:flex; flex-wrap:wrap; gap:8px }
+@media(max-width:540px) {
+  .instance-row { flex-wrap:wrap }
+  .instance-actions { width:100%; padding-left:34px }
+}
 @media(max-width:700px) {
   header { height:56px; padding:0 12px }
   .brand { font-size:16px; gap:4px }

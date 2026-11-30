@@ -14,10 +14,10 @@ test('OAuth 登录、双账户隔离、多密钥和 Magpie 发布通知',async t
   const socket=net.createServer();socket.listen(0,'127.0.0.1');await once(socket,'listening');
   const port=socket.address().port;await new Promise(resolve=>socket.close(resolve));
   const origin=`http://127.0.0.1:${port}`,feed=path.join(dir,'feed.json'),log=path.join(dir,'log');
-  const child=spawn(process.execPath,['--import','./tests/provider-fixture.js','server.js'],{env:{...process.env,PORT:String(port),PUBLIC_ORIGIN:origin,DATA_DIR:dir,KEY_ENCRYPTION_KEY:randomBytes(32).toString('base64'),ZEROCAT_CLIENT_ID:'test',ZEROCAT_CLIENT_SECRET:'test-secret',GITHUB_CLIENT_ID:'github-test',GITHUB_CLIENT_SECRET:'github-secret',RELEASE_FEED:feed,TEST_LOG:log},stdio:'ignore'});
-  t.after(async()=>{if(child.exitCode===null){const stopped=once(child,'exit');child.kill();await stopped;}await rm(dir,{recursive:true,force:true});});
+  const child=spawn(process.execPath,['--import','./tests/provider-fixture.js','server.js'],{env:{...process.env,NODE_ENV:'test',DATABASE_URL:'',PORT:String(port),PUBLIC_ORIGIN:origin,DATA_DIR:dir,KEY_ENCRYPTION_KEY:randomBytes(32).toString('base64'),ZEROCAT_CLIENT_ID:'test',ZEROCAT_CLIENT_SECRET:'test-secret',GITHUB_CLIENT_ID:'github-test',GITHUB_CLIENT_SECRET:'github-secret',RELEASE_FEED:feed,TEST_LOG:log},stdio:['ignore','ignore','inherit']});
+  t.after(async()=>{if(child.exitCode===null && child.signalCode===null && child.pid){const stopped=once(child,'exit');child.kill();await stopped;}await rm(dir,{recursive:true,force:true});});
   const api=(route,cookie='',method='GET',body)=>fetch(origin+route,{method,headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/json'},redirect:'manual',body:body?JSON.stringify(body):undefined});
-  for(let i=0;i<80;i++){try{await api('/api/me');break;}catch{await delay(50);}}
+  for(let i=0;i<400;i++){try{await api('/api/me');break;}catch{await delay(50);}}
   const login=async name=>{
     const start=await api('/auth/login');const consent=new URL(start.headers.get('location'));assert.equal(consent.hostname,'api.zerocat.dev');assert.equal(consent.searchParams.get('code_challenge_method'),'S256');
     const route='/auth/callback?'+new URLSearchParams({state:consent.searchParams.get('state'),code:name});
@@ -75,6 +75,8 @@ test('OAuth 登录、双账户隔离、多密钥和 Magpie 发布通知',async t
   assert.deepEqual(JSON.parse(updates),{release_id:45});
   assert.equal((await api('/api/keys/1',bob,'DELETE')).status,404);
   assert.equal((await api('/api/keys/1',alice,'DELETE')).status,204);
+  assert.ok((await (await api('/api/history',alice)).json()).entries.some(e=>e.source==='manual' && e.app===13));
+  assert.deepEqual((await (await api('/api/history',bob)).json()).entries,[]);
   assert.equal((await api('/api/logout',alice,'POST')).status,204);
   assert.equal((await api('/api/me',alice)).status,401);
 });

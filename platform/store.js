@@ -1,30 +1,32 @@
-import { DatabaseSync } from 'node:sqlite';
+import pg from 'pg';
 import { createCipheriv, createDecipheriv, randomBytes, createHash } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
-import path from 'node:path';
 
-export function openStore(dir) {
-  mkdirSync(dir, {recursive:true, mode:0o700});
-  const db = new DatabaseSync(path.join(dir, 'platform.sqlite'));
-  db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
-    CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, name TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, uid TEXT REFERENCES users(id), expires INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS flows(state TEXT PRIMARY KEY, verifier TEXT NOT NULL, expires INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS keys(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL REFERENCES users(id), label TEXT NOT NULL, secret TEXT NOT NULL, kind TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS rules(k INTEGER REFERENCES keys(id) ON DELETE CASCADE, app INTEGER, project INTEGER NOT NULL, template INTEGER NOT NULL, mode TEXT NOT NULL, time TEXT NOT NULL, zone TEXT NOT NULL, due INTEGER NOT NULL, lastRelease INTEGER DEFAULT 0, status TEXT DEFAULT '', PRIMARY KEY(k,app));`);
-  if (!db.prepare('PRAGMA table_info(users)').all().some(column => column.name === 'avatar')) {
-    db.exec('ALTER TABLE users ADD COLUMN avatar TEXT');
+export const schema=`
+  CREATE TABLE IF NOT EXISTS users(id text PRIMARY KEY, name text NOT NULL, avatar text, username text);
+  CREATE TABLE IF NOT EXISTS sessions(token text PRIMARY KEY, uid text REFERENCES users(id), expires bigint NOT NULL);
+  CREATE TABLE IF NOT EXISTS flows(state text PRIMARY KEY, verifier text NOT NULL, expires bigint NOT NULL);
+  CREATE TABLE IF NOT EXISTS keys(id serial PRIMARY KEY, uid text NOT NULL REFERENCES users(id), label text NOT NULL, secret text NOT NULL, kind text NOT NULL);
+  CREATE TABLE IF NOT EXISTS rules(k integer REFERENCES keys(id) ON DELETE CASCADE, app integer, project integer NOT NULL, template integer NOT NULL, mode text NOT NULL, time text NOT NULL, zone text NOT NULL, due bigint NOT NULL, "lastRelease" integer DEFAULT 0, status text DEFAULT '', PRIMARY KEY(k,app));
+  CREATE TABLE IF NOT EXISTS webhooks(k integer REFERENCES keys(id) ON DELETE CASCADE, app integer NOT NULL, project integer NOT NULL, template integer NOT NULL, digest text UNIQUE NOT NULL, "nextCheck" bigint NOT NULL DEFAULT 0, "encryptedToken" text, PRIMARY KEY(k,app));
+  CREATE TABLE IF NOT EXISTS update_history(id bigserial PRIMARY KEY, uid text NOT NULL REFERENCES users(id), app integer NOT NULL, source text NOT NULL, message text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+  CREATE INDEX IF NOT EXISTS update_history_user_id ON update_history(uid,id DESC);`;
+
+export async function openStore(){
+  let pool;
+  if(process.env.NODE_ENV==='test' && !process.env.DATABASE_URL){
+    const {PGlite}=await import('@electric-sql/pglite');
+    pool=new PGlite(); await pool.exec(schema);
+  } else {
+    if(!process.env.DATABASE_URL) throw Error('需要配置 PostgreSQL DATABASE_URL');
+    pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
+    await pool.query(schema);
   }
-  if (!db.prepare('PRAGMA table_info(users)').all().some(column => column.name === 'username')) {
-    db.exec('ALTER TABLE users ADD COLUMN username TEXT');
-  }
-  db.exec(`CREATE TABLE IF NOT EXISTS webhooks(
-    k INTEGER REFERENCES keys(id) ON DELETE CASCADE, app INTEGER NOT NULL, project INTEGER NOT NULL,
-    template INTEGER NOT NULL, digest TEXT UNIQUE NOT NULL, nextCheck INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(k,app));`);
-  if (!db.prepare('PRAGMA table_info(webhooks)').all().some(column => column.name === 'encryptedToken')) {
-    db.exec('ALTER TABLE webhooks ADD COLUMN encryptedToken TEXT');
-  }
-  return db;
+  return {
+    async one(sql,...args){return (await pool.query(sql,args)).rows[0];},
+    async all(sql,...args){return (await pool.query(sql,args)).rows;},
+    async run(sql,...args){const r=await pool.query(sql,args);return r.rowCount??r.affectedRows;},
+    async log(uid,app,source,message){await pool.query('INSERT INTO update_history(uid,app,source,message) VALUES($1,$2,$3,$4)',[uid,app,source,message]);}
+  };
 }
 export const hash = value => createHash('sha256').update(value).digest('hex');
 export function seal(value,key,context) {

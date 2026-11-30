@@ -13,16 +13,6 @@ async function change(method){
   finally{busy.value=false;}
 }
 onMounted(()=>{if(props.instance.app.webhook) change('GET');});
-const updating=ref(false),result=ref('');
-async function updateNow(){
-  const {keyId,project,app}=props.instance;
-  updating.value=true;result.value='';
-  try {
-    const response=await props.call(`keys/${keyId}/update/${app.id}`,'POST',{project});
-    result.value=response.status==='submitted'?`已提交升级至 ${response.version}`:`当前已是最新版本 ${response.version}`;
-  } catch(e){result.value=e.message;}
-  finally{updating.value=false;}
-}
 async function copy(){
   try {await navigator.clipboard.writeText(link.value);message.value='已复制链接';}
   catch {message.value='请选中链接并复制';}
@@ -30,9 +20,6 @@ async function copy(){
 </script>
 <template>
   <v-divider class="mb-4"/>
-  <v-btn type="button" variant="tonal" :loading="updating" @click="updateNow">立即更新</v-btn>
-  <p v-if="result" role="status">{{result}}</p>
-  <v-divider class="my-4"/>
   <h3 class="text-subtitle-1">Webhook 更新</h3>
   <p class="text-body-2 mb-2">访问链接即可为此实例检查并提交更新。</p>
   <v-btn size="small" variant="tonal" :disabled="busy" @click="change('POST')">{{instance.app.webhook?'轮换链接':'创建 Webhook'}}</v-btn>
