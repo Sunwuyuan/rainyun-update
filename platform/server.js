@@ -232,10 +232,17 @@ app.post('/api/keys/:id/hooks/:app/configure',async(req,res)=>{
   // A list response can omit secrets even when its env array is populated.
   if(detailUnavailable) return res.json({url:hookUrl(credential),manual:true});
   const settings={MAGPIE_UPDATE_HOOK:`${origin}/hooks/magpie/${id}`,MAGPIE_UPDATE_HOOK_TOKEN:credential};
-  const changed=Object.entries(settings).some(([key,value])=>container.env.filter(e=>e.key===key).length!==1||!container.env.some(e=>e.key===key&&e.value===value));
+  const matchesSettings=env=>Array.isArray(env) && Object.entries(settings).every(([key,value])=>{
+    const entries=env.filter(e=>e.key===key);
+    return entries.length===1 && entries[0].value===value;
+  });
+  const changed=!matchesSettings(container.env);
   if(changed){
     const env_list=container.env.filter(e=>!Object.hasOwn(settings,e.key)).concat(Object.entries(settings).map(([key,value])=>({key,value})));
     await configureRequest(rain,'PATCH',`/product/rca/app/${id}/${container.id}/`,{body:{config_scope:'env',env_list}});
+    const readback=await configureRequest(rain,'GET',`/product/rca/app/${id}/`);
+    const saved=(readback?.Data??readback)?.containers?.find(c=>c.id===container.id);
+    if(!matchesSettings(saved?.env)) throw error(409,'雨云已受理写入，但回读未确认 Webhook 地址和 Token。请稍后重试，或复制链接到 Magpie 设置中。');
   }
   if(!await db.one('SELECT 1 FROM webhooks WHERE digest=$1',hook.digest)) throw error(409,'链接在配置期间已变更，请重新配置');
   const restartRequested=changed || container.restart_required===true || instance.restart_required===true;

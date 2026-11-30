@@ -21,6 +21,14 @@
         {
           "key": "MAGPIE_WEB_KEY",
           "value": ""
+        },
+        {
+          "key": "MAGPIE_UPDATE_HOOK",
+          "value": ""
+        },
+        {
+          "key": "MAGPIE_UPDATE_HOOK_TOKEN",
+          "value": ""
         }
       ],
       "config_maps": [],

@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
+let ignoreFirstWrite=true;
 const container={id:99,image:'ghcr.io/yetone/magpie:0.1.5155',env:[{key:'KEEP',value:'original'}]};
 const original=globalThis.fetch;
 globalThis.fetch=async (input,opts={})=>{
@@ -33,6 +34,7 @@ globalThis.fetch=async (input,opts={})=>{
     const {config_scope,env_list}=JSON.parse(opts.body);
     assert.equal(opts.method,'PATCH');assert.equal(config_scope,'env');assert.deepEqual(env_list[0],{key:'KEEP',value:'original'});
     assert.equal(env_list[1].value,process.env.PUBLIC_ORIGIN+'/hooks/magpie/12');assert.match(env_list[2].value,/^[\w-]{43}$/);
+    if(ignoreFirstWrite){ignoreFirstWrite=false;return Response.json({code:200,data:'ok'});}
     assert.notDeepEqual(container.env,env_list);container.env=env_list;container.restart_required=true;return Response.json({code:200,data:'ok'});
   }
   if(u.pathname==='/product/rca/app/12/restart'){
