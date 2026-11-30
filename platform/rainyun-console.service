@@ -1,0 +1,19 @@
+[Unit]
+Description=Rainyun application update console
+After=network-online.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=rainyun-console
+WorkingDirectory=/opt/rainyun-console/platform
+EnvironmentFile=/etc/rainyun-console.env
+ExecStart=/usr/local/bin/node server.js
+Restart=on-failure
+RestartSec=3
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

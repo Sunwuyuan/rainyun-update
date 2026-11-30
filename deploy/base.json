@@ -1,0 +1,65 @@
+{
+  "options": [
+    {
+      "label": "访问密钥",
+      "rule": "paramSimple",
+      "required": true,
+      "disabled": false,
+      "random": true,
+      "type": "text",
+      "env_key": "MAGPIE_WEB_KEY",
+      "default": "",
+      "value": "",
+      "values": null
+    }
+  ],
+  "container_templates": [
+    {
+      "name": "magpie",
+      "image": "ghcr.io/yetone/magpie:latest",
+      "env": [
+        {
+          "key": "MAGPIE_WEB_KEY",
+          "value": ""
+        }
+      ],
+      "config_maps": [],
+      "resource_request": {
+        "min_cpu": 500,
+        "min_memory": 256
+      },
+      "volume_mounts": [
+        {
+          "name": "/config",
+          "mount_path": "/config",
+          "sub_path": "magpie-config",
+          "mount_content_type": "dir",
+          "pre_content": ""
+        }
+      ],
+      "command": [
+        "/bin/sh",
+        "-c",
+        "exec magpie web --addr 0.0.0.0:3430 --no-open"
+      ],
+      "args": [],
+      "scripts": {
+        "install": "",
+        "install_image": "",
+        "post_start": "",
+        "pre_stop": ""
+      },
+      "services": [
+        {
+          "name": "magpie",
+          "label": "magpie",
+          "type": "external",
+          "internal_port": "3430",
+          "external_port": "3430",
+          "protocol": "tcp"
+        }
+      ],
+      "startup_health_check": null
+    }
+  ]
+}

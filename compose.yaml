@@ -1,0 +1,40 @@
+name: rainyun-update
+services:
+  console:
+    image: ${UPDATE_IMAGE:-ghcr.io/sunwuyuan/rainyun-update:1.0.0}
+    restart: unless-stopped
+    init: true
+    env_file: ${CONSOLE_ENV_FILE:-./platform/.env}
+    environment:
+      DATA_DIR: /var/lib/rainyun-console
+      RELEASE_FEED: /var/lib/magpie-release-feed/current.json
+      PORT: '4381'
+      LISTEN_HOST: '0.0.0.0'
+    ports:
+      - '127.0.0.1:4381:4381'
+    volumes:
+      - console-data:/var/lib/rainyun-console
+      - release-feed:/var/lib/magpie-release-feed:ro
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:4381/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+  publisher:
+    image: ${UPDATE_IMAGE:-ghcr.io/sunwuyuan/rainyun-update:1.0.0}
+    restart: unless-stopped
+    init: true
+    command: [sh, deploy/watch.sh]
+    env_file: ${PUBLISHER_ENV_FILE:-./.env}
+    environment:
+      RELEASE_FEED: /var/lib/magpie-release-feed/current.json
+    volumes:
+      - publisher-state:/app/data
+      - publisher-releases:/app/releases
+      - release-feed:/var/lib/magpie-release-feed
+volumes:
+  console-data:
+  publisher-state:
+  publisher-releases:
+  release-feed:

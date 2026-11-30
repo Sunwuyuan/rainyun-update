@@ -1,0 +1,12 @@
+{
+  "name": "magpie-rainyun",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "flock -n data/sync.lock node bin/magpie-rainyun.js sync",
+    "versions": "node bin/magpie-rainyun.js versions",
+    "upgrade": "node bin/magpie-rainyun.js upgrade"
+  }
+}

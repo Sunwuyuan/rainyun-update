@@ -1,0 +1,22 @@
+import fs from 'node:fs';
+const original=globalThis.fetch;
+globalThis.fetch=async (input,opts={})=>{
+  const u=new URL(input);
+  if(u.hostname==='api.zerocat.dev') {
+    if(u.pathname.endsWith('/token')) {
+      const body=JSON.parse(opts.body);
+      return Response.json(body.code_verifier && body.client_secret==='test-secret'?{access_token:body.code}:{});
+    }
+    const id=opts.headers.Authorization.split(' ')[1];return Response.json({openid:id,nickname:id,avatar:`https://example.com/${id}.png`});
+  }
+  if(u.hostname!=='api.v2.rainyun.com') return original(input,opts);
+  if(!['test-legacy','rainyun_pat_test'].includes(opts.headers['x-api-key']??opts.headers['X-Api-Key'])) return Response.json({code:403},{status:403});
+  const page=records=>({TotalRecords:records.length,Records:records});
+  const objects={
+    '/product/rca/project/':page([{ID:21,name:'东京'}]),
+    '/product/rca/app/':page([{id:12,install_name:'Magpie',version:'1.0.0',appstore_id:8197},{id:13,install_name:'Other',version:'1.0',appstore_id:2}]),
+    '/product/rca/appstore/8197/':{data:{},versions:[{id:45,version:'1.0.1',is_public:true},{id:44,version:'1.0.0',is_public:true}]}
+  };
+  if(u.pathname==='/product/rca/app/12/upgrade') {fs.appendFileSync(process.env.TEST_LOG,opts.body+'\n');return Response.json({code:200,data:'ok'});}
+  return Response.json({code:200,data:objects[u.pathname]});
+};

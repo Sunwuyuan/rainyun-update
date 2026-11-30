@@ -1,0 +1,17 @@
+**
+!package.json
+!src/
+!src/*.js
+!bin/
+!bin/*.js
+!deploy/
+!deploy/base.json
+!deploy/watch.sh
+!platform/
+!platform/*.js
+!platform/*.json
+!platform/*.css
+!platform/*.vue
+!platform/index.html
+!platform/tests/
+!platform/tests/*.js

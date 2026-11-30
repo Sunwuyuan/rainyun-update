@@ -1,0 +1,10 @@
+[Unit]
+Description=Synchronize versioned Magpie releases with Rainyun RCA
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/magpie-rainyun
+ExecStart=/usr/bin/flock -n data/sync.lock /usr/local/bin/node bin/magpie-rainyun.js sync
+UMask=0077
+NoNewPrivileges=yes
