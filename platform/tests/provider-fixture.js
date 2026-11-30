@@ -21,8 +21,10 @@ globalThis.fetch=async (input,opts={})=>{
     '/user/': (opts.headers['X-Api-Key']==='test-legacy'?{Name:'东京账户'}:{}),
     '/product/rca/project/':page([{ID:21,name:'东京'}]),
     '/product/rca/app/':page([{id:12,install_name:'Magpie',version:'1.0.0',appstore_id:8197},{id:13,install_name:'Other',version:'1.0',appstore_id:2}]),
+    '/product/rca/appstore/2/':{data:{},versions:[{id:80,version:'spring',is_public:true},{id:70,version:'1.0',is_public:true}]},
     '/product/rca/appstore/8197/':{data:{},versions:[{id:45,version:'1.0.1',is_public:true},{id:44,version:'1.0.0',is_public:true}]}
   };
+  if(u.pathname==='/product/rca/app/13/upgrade') return Response.json({code:JSON.parse(opts.body).release_id===80?200:400,data:'ok'});
   if(u.pathname==='/product/rca/app/12/upgrade') {fs.appendFileSync(process.env.TEST_LOG,opts.body+'\n');return Response.json({code:200,data:'ok'});}
   return Response.json({code:200,data:objects[u.pathname]});
 };

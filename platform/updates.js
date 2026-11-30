@@ -2,6 +2,18 @@ import { DateTime } from 'luxon';
 import { RainyunClient } from '../src/rainyun.js';
 
 export const magpieTemplate=8197;
+const submissions=new Map();
+export async function submitUpgrade(api,app,release) {
+  const key=`${app}/${release}`;
+  const previous=submissions.get(key);
+  if(previous) return previous;
+  const operation=api.upgradeApp(app,release);
+  submissions.set(key,operation);
+  try {
+    await operation;
+    setTimeout(()=>submissions.delete(key),300000).unref();
+  } catch(e){submissions.delete(key);throw e;}
+}
 export function nextDaily(time,zone,now=Date.now()) {
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw Error('请选择有效时间');
   const local=DateTime.fromMillis(now,{zone});

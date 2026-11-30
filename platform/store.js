@@ -18,6 +18,9 @@ export function openStore(dir) {
   if (!db.prepare('PRAGMA table_info(users)').all().some(column => column.name === 'username')) {
     db.exec('ALTER TABLE users ADD COLUMN username TEXT');
   }
+  db.exec(`CREATE TABLE IF NOT EXISTS webhooks(
+    k INTEGER REFERENCES keys(id) ON DELETE CASCADE, app INTEGER NOT NULL, project INTEGER NOT NULL,
+    template INTEGER NOT NULL, digest TEXT UNIQUE NOT NULL, nextCheck INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(k,app));`);
   return db;
 }
 export const hash = value => createHash('sha256').update(value).digest('hex');

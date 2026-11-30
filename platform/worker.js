@@ -1,6 +1,6 @@
 import { readFileSync, watch } from 'node:fs';
 import path from 'node:path';
-import { client, magpieTemplate, nextDaily, targetVersion } from './updates.js';
+import { client, magpieTemplate, nextDaily, targetVersion, submitUpgrade } from './updates.js';
 
 export function scheduler(db, decrypt, feed) {
   let running=false, requested=false;
@@ -37,7 +37,7 @@ export function scheduler(db, decrypt, feed) {
             if(!unchanged()) continue;
             let status='已检查，当前版本无需更新';
             if(target && target.id!==rule.lastRelease) {
-              await api.upgradeApp(app.id,target.id);
+              await submitUpgrade(api,app.id,target.id);
               status=`已提交升级至 ${target.version}`;
             }
             if(unchanged()) db.prepare('UPDATE rules SET lastRelease=?, due=?, status=? WHERE k=? AND app=?').run(rule.mode==='live'?event.id:(target?.id??rule.lastRelease),rule.mode==='daily'?nextDaily(rule.time,rule.zone):0,status,rule.k,rule.app);
