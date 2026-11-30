@@ -26,7 +26,7 @@ test('OAuth 登录、双账户隔离、多密钥和 Magpie 发布通知',async t
     return session;
   };
   const alice=await login('alice'),bob=await login('bob');
-  assert.deepEqual(await (await api('/api/me',alice)).json(),{name:'alice',avatar:'https://example.com/alice.png'});
+  assert.deepEqual(await (await api('/api/me',alice)).json(),{name:'alice',username:'alice',avatar:'https://example.com/alice.png'});
   for(const [token,label] of [['test-legacy','东京账户'],['rainyun_pat_test','test']]) {
     const created=await api('/api/keys',alice,'POST',{token});assert.equal(created.status,201);assert.equal((await created.json()).label,label);
   }

@@ -15,6 +15,9 @@ export function openStore(dir) {
   if (!db.prepare('PRAGMA table_info(users)').all().some(column => column.name === 'avatar')) {
     db.exec('ALTER TABLE users ADD COLUMN avatar TEXT');
   }
+  if (!db.prepare('PRAGMA table_info(users)').all().some(column => column.name === 'username')) {
+    db.exec('ALTER TABLE users ADD COLUMN username TEXT');
+  }
   return db;
 }
 export const hash = value => createHash('sha256').update(value).digest('hex');

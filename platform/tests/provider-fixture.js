@@ -7,7 +7,7 @@ globalThis.fetch=async (input,opts={})=>{
       const body=JSON.parse(opts.body);
       return Response.json(body.code_verifier && body.client_secret==='test-secret'?{access_token:body.code}:{});
     }
-    const id=opts.headers.Authorization.split(' ')[1];return Response.json({openid:id,nickname:id,avatar:`https://example.com/${id}.png`});
+    const id=opts.headers.Authorization.split(' ')[1];return Response.json({openid:id,username:id,nickname:id,avatar:`https://example.com/${id}.png`});
   }
   if(u.hostname!=='api.v2.rainyun.com') return original(input,opts);
   if(!['test-legacy','rainyun_pat_test'].includes(opts.headers['x-api-key']??opts.headers['X-Api-Key'])) return Response.json({code:403},{status:403});

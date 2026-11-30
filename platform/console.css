@@ -35,3 +35,12 @@ article { background:white; margin-top:24px; border-block:1px solid #d4d5cf }
   .layout { margin:28px auto; padding:0 16px }
   .row,.project { padding:12px 8px }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .page-enter-active { transition: opacity 180ms ease-out, transform 180ms ease-out }
+  .page-leave-active { transition: opacity 90ms ease-in }
+  .page-enter-from { opacity:0; transform:translateY(7px) }
+  .page-leave-to { opacity:0 }
+  .drawer { transform:translateX(-100%); transition:transform 180ms ease-out, display 180ms allow-discrete, overlay 180ms allow-discrete }
+  .drawer[open] { transform:translateX(0) }
+  @starting-style { .drawer[open] { transform:translateX(-100%) } }
+}

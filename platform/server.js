@@ -47,13 +47,13 @@ app.get('/auth/callback',async(req,res)=>{
     const info=await fetch(provider+'/userinfo',{redirect:'error',signal:AbortSignal.timeout(15000),headers:{Authorization:`Bearer ${access_token}`}});const user=await info.json();
     if(!info.ok||typeof user.openid!=='string'||!user.openid) throw Error();
     const avatar = typeof user.avatar === 'string' && user.avatar.startsWith('https://') ? user.avatar : null;
-    db.prepare(`INSERT INTO users(id,name,avatar) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,avatar=excluded.avatar`).run(user.openid,user.nickname||user.username||user.openid,avatar);
+    db.prepare(`INSERT INTO users(id,name,avatar,username) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,avatar=excluded.avatar,username=excluded.username`).run(user.openid,user.nickname||user.username||user.openid,avatar,user.username||null);
     const sid=nonce(),age=30*86400000;db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now());db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(hash(sid),user.openid,Date.now()+age);
     res.cookie('session',sid,{...options,maxAge:age});res.redirect('/');
   } catch {res.redirect('/?auth=failed');}
 });
 app.use('/api',(req,res,next)=>{req.user=db.prepare('SELECT users.* FROM sessions JOIN users ON users.id=uid WHERE token=? AND expires>?').get(hash(req.cookies.session||''),Date.now());if(!req.user) return res.status(401).json({error:'请登录'});next();});
-app.get('/api/me',(req,res)=>res.json({name:req.user.name,avatar:req.user.avatar}));
+app.get('/api/me',(req,res)=>res.json({name:req.user.name,avatar:req.user.avatar,username:req.user.username}));
 app.post('/api/logout',(req,res)=>{db.prepare('DELETE FROM sessions WHERE token=?').run(hash(req.cookies.session));res.clearCookie('session',options).sendStatus(204);});
 app.get('/api/keys',(req,res)=>res.json(db.prepare('SELECT id,label,kind FROM keys WHERE uid=? ORDER BY id').all(req.user.id)));
 app.post('/api/keys',async(req,res)=>{
