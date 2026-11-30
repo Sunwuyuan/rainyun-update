@@ -68,7 +68,7 @@ async function submit(){
 }
 async function logout(){try{await api('logout','POST');location.reload();}catch(e){error.value=e.message;}}
 </script>
-<template><v-app><header><div class="brand"><v-btn v-if="user" icon="mdi-menu" variant="text" aria-label="打开导航菜单" aria-controls="site-navigation" :aria-expanded="drawerOpen" @click="openNavigation"/>RCA Update</div>
+<template><v-app><header><div class="brand"><v-btn v-if="user" icon="mdi-menu" variant="text" aria-label="打开导航菜单" aria-controls="site-navigation" :aria-expanded="drawerOpen" @click="openNavigation"/>雨云 RCA Update</div>
 <v-menu v-if="user" location="bottom end" :offset="8">
   <template #activator="{props}"><v-btn v-bind="props" icon variant="text" aria-label="账户菜单"><v-avatar size="36" color="primary"><img v-if="user.avatar && !avatarFailed" :src="user.avatar" alt="" referrerpolicy="no-referrer" class="user-avatar" @error="avatarFailed=true"/><v-icon v-else icon="mdi-account" aria-hidden="true"/></v-avatar></v-btn></template>
   <v-list min-width="190" density="comfortable" rounded="lg"><v-list-item :title="user.name" :subtitle="user.username ? '@'+user.username : '当前账户'"/><v-divider/><v-list-item prepend-icon="mdi-logout" title="注销" @click="logout"/></v-list>
