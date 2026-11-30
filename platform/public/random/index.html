@@ -6,6 +6,8 @@
   <title>随机字符串</title>
   <style>
     body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; background: #fafaf8; color: #272824; }
+    :root { color-scheme: light dark; }
+    @media (prefers-color-scheme: dark) { body { background: #181917; color: #ecede7; } }
     button { padding: .6em .3em; border: 0; background: transparent; color: inherit; font: 500 clamp(1rem, 7vw, 3.5rem) ui-monospace, monospace; letter-spacing: .025em; cursor: copy; }
     button:active { opacity: .65; }
   </style>

@@ -1,28 +1,32 @@
-body,.v-application { font-family:Roboto,"Noto Sans SC",system-ui,sans-serif; color:#272824 }
+:root { color-scheme:light dark; --ink:#272824; --surface:#fff; --line:#deded9; --selected:#eeeee9; --muted:#62645d; --section:#f2f2ee; background:#fafaf8 }
+@media (prefers-color-scheme:dark) {
+  :root { --ink:#ecede7; --surface:#232421; --line:#41433d; --selected:#383b34; --muted:#b7bab0; --section:#2b2d28; background:#181917 }
+}
+body,.v-application { font-family:Roboto,"Noto Sans SC",system-ui,sans-serif; color:var(--ink) }
 header,.brand,.heading,.project,.row,.drawer-head,.drawer nav a { display:flex; align-items:center }
-header { height:64px; padding:0 clamp(16px,4vw,48px); justify-content:space-between; background:#fff; border-bottom:1px solid #deded9 }
+header { height:64px; padding:0 clamp(16px,4vw,48px); justify-content:space-between; background:var(--surface); border-bottom:1px solid var(--line) }
 .brand { gap:8px; font-size:18px; font-weight:650 }
 .user-avatar { width:100%; height:100%; object-fit:cover }
-.drawer { position:fixed; inset:0 auto 0 0; margin:0; width:min(300px,85vw); height:100dvh; max-height:none; border:none; padding:0 12px; color:#272824; background:white }
+.drawer { position:fixed; inset:0 auto 0 0; margin:0; width:min(300px,85vw); height:100dvh; max-height:none; border:none; padding:0 12px; color:var(--ink); background:var(--surface) }
 .drawer::backdrop { background:rgb(20 20 18 / 32%) }
-.drawer-head { height:64px; justify-content:space-between; padding-left:12px; border-bottom:1px solid #deded9 }
+.drawer-head { height:64px; justify-content:space-between; padding-left:12px; border-bottom:1px solid var(--line) }
 .drawer nav { display:grid; gap:3px; margin-top:16px }
 .drawer nav a { min-height:46px; gap:14px; padding:0 14px; border-radius:5px; color:inherit; text-decoration:none }
-.drawer nav a:hover,.drawer nav a[aria-current="page"] { background:#eeeee9 }
+.drawer nav a:hover,.drawer nav a[aria-current="page"] { background:var(--selected) }
 .drawer nav a[aria-current="page"] { font-weight:650 }
 .layout { width:min(1024px,100%); margin:48px auto; padding:0 24px }
 .heading,.project { justify-content:space-between; gap:14px }
 .heading { margin-bottom:24px; min-height:44px }
 h1 { font-size:clamp(26px,3vw,32px); line-height:1.25; letter-spacing:-.025em }
 h2 { font-size:16px; line-height:1.5 }
-small { font-size:13px; color:#62645d }
-.workspace .v-field { background:white }
-article { background:white; margin-top:24px; border-block:1px solid #d4d5cf }
-.project { padding:14px 16px; background:#f2f2ee; border-bottom:1px solid #deded9 }
+small { font-size:13px; color:var(--muted) }
+.workspace .v-field { background:var(--surface) }
+article { background:var(--surface); margin-top:24px; border-block:1px solid var(--line) }
+.project { padding:14px 16px; background:var(--section); border-bottom:1px solid var(--line) }
 .project small { text-align:right }
 .row { gap:14px; padding:16px }
-.row+.row { border-top:1px solid #e5e5df }
-.row>.v-icon { color:#64665f; font-size:20px }
+.row+.row { border-top:1px solid var(--line) }
+.row>.v-icon { color:var(--muted); font-size:20px }
 .app-name { flex:1; min-width:0; overflow-wrap:anywhere }
 .app-name small { display:block; margin-top:4px; font-variant-numeric:tabular-nums }
 .empty { padding:56px 20px; text-align:center }
