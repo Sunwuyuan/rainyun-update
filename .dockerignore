@@ -13,5 +13,8 @@
 !platform/*.css
 !platform/*.vue
 !platform/index.html
+!platform/public/
+!platform/public/random/
+!platform/public/random/index.html
 !platform/tests/
 !platform/tests/*.js

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>随机字符串</title>
+  <style>
+    body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; background: #fafaf8; color: #272824; }
+    button { padding: .6em .3em; border: 0; background: transparent; color: inherit; font: 500 clamp(1rem, 7vw, 3.5rem) ui-monospace, monospace; letter-spacing: .025em; cursor: copy; }
+    button:active { opacity: .65; }
+  </style>
+</head>
+<body>
+  <button type="button" aria-label="复制随机字符串"></button>
+  <script>
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const button = document.querySelector('button');
+    function generate() {
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      button.textContent = Array.from(bytes, byte => alphabet[byte & 63]).join('');
+    }
+    generate();
+    window.addEventListener('pageshow', event => { if (event.persisted) generate(); });
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(button.textContent);
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(button);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        document.execCommand('copy');
+      }
+    });
+  </script>
+</body>
+</html>
