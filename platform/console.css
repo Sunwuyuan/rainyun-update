@@ -1,42 +1,37 @@
-body,.v-application { font-family:Roboto,"Noto Sans SC",system-ui,sans-serif; color:#182538 }
-header { height:66px; background:#15273e; color:white; padding:0 max(24px,calc((100vw - 1184px)/2)); display:flex; align-items:center; justify-content:space-between }
-.brand,.aside-head,.heading,.project,.row,.key { display:flex; align-items:center; gap:12px }
-.brand { font-size:18px; font-weight:650; letter-spacing:.01em }
-.brand-mark,.login-icon { display:grid; place-items:center; border-radius:10px }
-.brand-mark { width:36px; height:36px; background:#29435f; color:#d2e6ff }
+body,.v-application { font-family:Roboto,"Noto Sans SC",system-ui,sans-serif; color:#272824 }
+header,.brand,.heading,.project,.row,.drawer-head,.drawer nav a { display:flex; align-items:center }
+header { height:64px; padding:0 clamp(16px,4vw,48px); justify-content:space-between; background:#fff; border-bottom:1px solid #deded9 }
+.brand { gap:8px; font-size:18px; font-weight:650 }
 .user-avatar { width:100%; height:100%; object-fit:cover }
-.layout { width:min(1232px,100%); margin:40px auto; padding:0 24px; display:grid; grid-template-columns:236px minmax(0,1fr); gap:32px; align-items:start }
-aside,article,.login { background:white; border:1px solid #d9e0e9; border-radius:12px }
-aside { padding:10px }
-.aside-head,.heading,.project { justify-content:space-between }
-.aside-head { padding:4px 8px 10px; margin-bottom:6px; border-bottom:1px solid #e5eaf1 }
-.key { width:100%; padding:11px 10px; text-align:left; border-radius:7px }
-.key:hover { background:#f1f4f9 }
-.key.chosen { background:#e8effb; color:#214a88; font-weight:600 }
-.key span { flex:1; overflow-wrap:anywhere }
-small { font-size:13px; color:#58677b }
-h1 { font-size:30px; line-height:1.25; letter-spacing:-.025em }
+.drawer { position:fixed; inset:0 auto 0 0; margin:0; width:min(300px,85vw); height:100dvh; max-height:none; border:none; padding:0 12px; color:#272824; background:white }
+.drawer::backdrop { background:rgb(20 20 18 / 32%) }
+.drawer-head { height:64px; justify-content:space-between; padding-left:12px; border-bottom:1px solid #deded9 }
+.drawer nav { display:grid; gap:3px; margin-top:16px }
+.drawer nav a { min-height:46px; gap:14px; padding:0 14px; border-radius:5px; color:inherit; text-decoration:none }
+.drawer nav a:hover,.drawer nav a[aria-current="page"] { background:#eeeee9 }
+.drawer nav a[aria-current="page"] { font-weight:650 }
+.layout { width:min(1024px,100%); margin:48px auto; padding:0 24px }
+.heading,.project { justify-content:space-between; gap:14px }
+.heading { margin-bottom:24px; min-height:44px }
+h1 { font-size:clamp(26px,3vw,32px); line-height:1.25; letter-spacing:-.025em }
 h2 { font-size:16px; line-height:1.5 }
-.heading { min-height:46px; margin-bottom:18px }
+small { font-size:13px; color:#62645d }
 .workspace .v-field { background:white }
-article { margin-top:18px; overflow:hidden }
-.project { padding:14px 20px; background:#f8fafd; border-bottom:1px solid #e2e7ee }
-.row { padding:16px 20px }
-.row+.row { border-top:1px solid #edf0f4 }
-.row>.v-icon { background:#eff3f9; color:#425d80; width:38px; height:38px; border-radius:8px; font-size:21px }
+article { background:white; margin-top:24px; border-block:1px solid #d4d5cf }
+.project { padding:14px 16px; background:#f2f2ee; border-bottom:1px solid #deded9 }
+.project small { text-align:right }
+.row { gap:14px; padding:16px }
+.row+.row { border-top:1px solid #e5e5df }
+.row>.v-icon { color:#64665f; font-size:20px }
 .app-name { flex:1; min-width:0; overflow-wrap:anywhere }
-.app-name small { display:block; margin-top:3px; font-variant-numeric:tabular-nums }
-.empty { padding:60px 20px; text-align:center }
-.empty h2 { margin:16px 0 22px }
-.login { margin:auto; width:min(408px,calc(100% - 32px)); padding:36px; box-shadow:0 10px 32px #203a5a0b }
-.login-icon { width:62px; height:62px; background:#eaf1fb; color:#234f99; margin-bottom:24px }
-.login p { color:#58677b; margin:10px 0 28px }
-@media(max-width:760px) {
-  header { padding:0 16px; height:60px }
-  .layout { grid-template-columns:1fr; gap:20px; margin:20px auto; padding:0 16px }
-  .key { width:auto; display:inline-flex; margin-right:4px }
-  .row,.project { padding:12px }
-  .brand { font-size:16px }
-  .login { padding:28px }
+.app-name small { display:block; margin-top:4px; font-variant-numeric:tabular-nums }
+.empty { padding:56px 20px; text-align:center }
+.empty h2 { margin:12px 0 20px }
+.login { margin:auto; width:min(352px,calc(100% - 40px)) }
+.login h1 { margin-bottom:24px }
+@media(max-width:700px) {
+  header { height:56px; padding:0 12px }
+  .brand { font-size:16px; gap:4px }
+  .layout { margin:28px auto; padding:0 16px }
+  .row,.project { padding:12px 8px }
 }
-nav .key { color:inherit; text-decoration:none; margin-block:3px }

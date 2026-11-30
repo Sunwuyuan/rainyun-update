@@ -4,7 +4,10 @@ const user=ref(null),ready=ref(false),keys=ref([]),selected=ref(null),projects=r
 let request=0;
 const page=ref(location.hash==='#/keys'?'keys':'apps');
 const failures=ref([]);
-function navigate(){page.value=location.hash==='#/keys'?'keys':'apps';}
+const navigation=ref(null);
+const drawerOpen=ref(false);
+function openNavigation(){navigation.value.showModal();drawerOpen.value=true;}
+function navigate(){navigation.value?.close();page.value=location.hash==='#/keys'?'keys':'apps';}
 onMounted(()=>window.addEventListener('hashchange',navigate));
 onUnmounted(()=>window.removeEventListener('hashchange',navigate));
 const avatarFailed=ref(false);
@@ -49,13 +52,17 @@ async function submit(){
 }
 async function logout(){try{await api('logout','POST');location.reload();}catch(e){error.value=e.message;}}
 </script>
-<template><v-app><header><div class="brand"><span class="brand-mark"><v-icon icon="mdi-cloud-sync-outline" size="23"/></span>雨云云应用自动更新</div>
+<template><v-app><header><div class="brand"><v-btn v-if="user" icon="mdi-menu" variant="text" aria-label="打开导航菜单" aria-controls="site-navigation" :aria-expanded="drawerOpen" @click="openNavigation"/>雨云云应用自动更新</div>
 <v-menu v-if="user" location="bottom end" :offset="8">
   <template #activator="{props}"><v-btn v-bind="props" icon variant="text" aria-label="账户菜单"><v-avatar size="36" color="primary"><img v-if="user.avatar && !avatarFailed" :src="user.avatar" alt="" referrerpolicy="no-referrer" class="user-avatar" @error="avatarFailed=true"/><span v-else>{{Array.from(user.name.trim())[0] || '我'}}</span></v-avatar></v-btn></template>
   <v-list min-width="190" density="comfortable" rounded="lg"><v-list-subheader>{{user.name}}</v-list-subheader><v-divider/><v-list-item prepend-icon="mdi-logout" title="注销" @click="logout"/></v-list>
 </v-menu></header>
-<main v-if="ready && !user" class="login"><div class="login-icon"><v-icon icon="mdi-cloud-key-outline" size="34"/></div><h1>登录工作台</h1><p>使用 ZeroCat 账户管理云应用更新</p><v-btn href="/auth/login" color="primary" size="large" block append-icon="mdi-arrow-right">使用 ZeroCat 登录</v-btn></main>
-<main v-else-if="user" class="layout"><aside><nav aria-label="工作台"><a href="#/apps" class="key" :class="{chosen:page==='apps'}"><v-icon icon="mdi-view-grid-outline"/>云应用</a><a href="#/keys" class="key" :class="{chosen:page==='keys'}"><v-icon icon="mdi-key-outline"/>密钥管理</a></nav></aside>
+<dialog v-if="user" id="site-navigation" ref="navigation" class="drawer" aria-label="页面导航" @close="drawerOpen=false" @click="e=>{if(e.target===navigation && e.clientX>=navigation.getBoundingClientRect().right)navigation.close()}">
+  <div class="drawer-head"><strong>工作台</strong><v-btn icon="mdi-close" variant="text" aria-label="关闭导航菜单" @click="navigation.close()"/></div>
+  <nav aria-label="页面"><a href="#/apps" :aria-current="page==='apps'?'page':undefined" @click="navigation.close()"><v-icon icon="mdi-view-grid-outline"/>云应用</a><a href="#/keys" :aria-current="page==='keys'?'page':undefined" @click="navigation.close()"><v-icon icon="mdi-key-outline"/>密钥管理</a></nav>
+</dialog>
+<main v-if="ready && !user" class="login"><h1>登录工作台</h1><v-btn href="/auth/login" color="primary" size="large" block append-icon="mdi-arrow-right">使用 ZeroCat 登录</v-btn></main>
+<main v-else-if="user" class="layout">
 <section v-if="page==='keys'" class="workspace"><div class="heading"><h1>密钥管理</h1><v-btn color="primary" prepend-icon="mdi-plus" @click="add">添加密钥</v-btn></div>
 <article v-if="keys.length"><div v-for="k in keys" :key="k.id" class="row"><v-icon icon="mdi-key-outline"/><strong class="app-name">{{k.label}}</strong><v-btn variant="text" @click="keyAction(k,'rename')">重命名</v-btn><v-btn variant="text" @click="keyAction(k,'remove')">移除</v-btn></div></article><div v-else class="empty">暂无雨云密钥</div></section>
 <section v-else class="workspace"><div class="heading"><h1>云应用</h1><v-btn v-if="keys.length" icon="mdi-refresh" variant="text" aria-label="刷新所有项目" :loading="busy" @click="load"/></div>
