@@ -18,11 +18,12 @@ globalThis.fetch=async (input,opts={})=>{
   }
   if(u.hostname!=='api.v2.rainyun.com') return original(input,opts);
   if(!['test-legacy','rainyun_pat_test'].includes(opts.headers['x-api-key']??opts.headers['X-Api-Key'])) return Response.json({code:403},{status:403});
+  if(u.pathname==='/product/rca/app/12/' && opts.headers['X-Api-Key']==='rainyun_pat_test') return Response.json({code:30093},{status:403});
   const page=records=>({TotalRecords:records.length,Records:records});
   const objects={
     '/user/': (opts.headers['X-Api-Key']==='test-legacy'?{Name:'东京账户'}:{}),
     '/product/rca/project/':page([{ID:21,name:'东京'}]),
-    '/product/rca/app/':page([{id:12,install_name:'Magpie',version:'1.0.0',appstore_id:8197},{id:13,install_name:'Other',version:'1.0',appstore_id:2}]),
+    '/product/rca/app/':page([{id:12,install_name:'Magpie',version:'1.0.0',appstore_id:8197,containers:[{...container,env:null}]},{id:13,install_name:'Other',version:'1.0',appstore_id:2}]),
     '/product/rca/app/12/':{Data:{id:12,project_id:21,appstore_id:8197,containers:[container]}},
     '/product/rca/app/13/':{Data:{id:13,project_id:21,appstore_id:2,containers:[]}},
     '/product/rca/appstore/2/':{data:{},versions:[{id:80,version:'spring',is_public:true},{id:70,version:'1.0',is_public:true}]},

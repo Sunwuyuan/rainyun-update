@@ -196,7 +196,7 @@ app.post('/api/keys/:id/hooks/:app',async(req,res)=>{
 async function configureRequest(rain,method,path,options){
   try {return await rain.request(method,path,options);}
   catch(e){
-    if(e.name!=='RainyunError') throw e;
+    if(e.name!=='RainyunError' || (method==='GET' && Number(e.apiCode)===30093)) throw e;
     const stage=method==='GET'?'读取容器详情':'写入容器环境变量';
     const permission=method==='PATCH' && (e.status===403||Number(e.apiCode)===403)?'；请检查 rca:app:write 权限':'';
     throw error(424,`${stage}失败：${rainyunFailure(e)}${permission}`);
@@ -206,20 +206,32 @@ app.post('/api/keys/:id/hooks/:app/configure',async(req,res)=>{
   const id=Number(req.params.app),project=req.body?.project;
   if(!Number.isSafeInteger(id)||id<1||!Number.isSafeInteger(project)||project<1) throw error(400,'实例参数无效');
   const rain=client(decrypt(req.key));
-  const detail=await configureRequest(rain,'GET',`/product/rca/app/${id}/`);
-  const instance=detail?.Data??detail;
-  if(instance?.id!==id||instance.project_id!==project) throw error(404,'未找到此应用');
+  let instance,detailUnavailable=false;
+  try {
+    const detail=await configureRequest(rain,'GET',`/product/rca/app/${id}/`);
+    instance=detail?.Data??detail;
+    if(instance?.project_id!==project) throw error(404,'未找到此应用');
+  } catch(e){
+    if(Number(e.apiCode)!==30093) throw e;
+    detailUnavailable=true;
+    const apps=await rain.listApps(project,{maxPages:Infinity});
+    instance=apps.records.find(a=>a.id===id);
+  }
+  if(instance?.id!==id) throw error(404,'未找到此应用');
   const containers=magpieContainers(instance);
   if(containers.length!==1) throw error(409,'无法确定唯一的 Magpie 容器');
   const container=containers[0];
   const tag=container.image.match(/:v?(\d+\.\d+\.\d+)(?:@|$)/)?.[1];
   if(tag && compareVersions(tag,'0.1.5175')<0) throw error(409,`此容器运行 v${tag}。请先点击「立即更新」，升级到 v0.1.5175 或更高版本后再配置`);
-  if(!Array.isArray(container.env)||container.env.some(e=>!e?.key||typeof e.value!=='string'||/^[*•]+$/.test(e.value))) throw error(409,'无法完整读取环境变量，请检查雨云密钥权限');
+  const completeEnv=Array.isArray(container.env) && container.env.every(e=>e?.key && typeof e.value==='string' && !/^[*•]+$/.test(e.value));
+  if(!detailUnavailable && !completeEnv) throw error(409,'无法完整读取环境变量，请检查雨云密钥权限');
   const k=req.key.id, context=hookContext(req.user.id,k,id), token=nonce();
   await db.run(`INSERT INTO webhooks(k,app,project,template,digest,"encryptedToken") VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(k,app) DO NOTHING`,k,id,project,instance.appstore_id,hash(token),seal(token,master,context));
   const hook=await db.one('SELECT digest,"encryptedToken" FROM webhooks WHERE k=$1 AND app=$2 AND template=$3 AND project=$4',k,id,instance.appstore_id,project);
   if(!hook?.encryptedToken) throw error(409,'请先轮换已有 Webhook，再一键配置');
   const credential=unseal(hook.encryptedToken,master,context);
+  // A list response can omit secrets even when its env array is populated.
+  if(detailUnavailable) return res.json({url:hookUrl(credential),manual:true});
   const settings={MAGPIE_UPDATE_HOOK:`${origin}/hooks/magpie/${id}`,MAGPIE_UPDATE_HOOK_TOKEN:credential};
   const changed=Object.entries(settings).some(([key,value])=>container.env.filter(e=>e.key===key).length!==1||!container.env.some(e=>e.key===key&&e.value===value));
   if(changed){

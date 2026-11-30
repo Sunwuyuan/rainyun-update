@@ -56,6 +56,9 @@ test('OAuth 登录、双账户隔离、多密钥和 Magpie 发布通知',async t
   const otherResult=await fetch((await other.json()).url); assert.equal(otherResult.status,202);
   assert.deepEqual(await otherResult.json(),{status:'submitted',version:'spring'});
   const createHook=async()=>new URL((await (await api(manage,alice,'POST',{project:21})).json()).url).pathname;
+  const fallback=await api('/api/keys/2/hooks/12/configure',alice,'POST',{project:21});
+  assert.equal(fallback.status,200);const fallbackBody=await fallback.json();assert.equal(fallbackBody.manual,true);
+  assert.match(fallbackBody.url,/\/hooks\/app\/[\w-]{43}$/);
   const configure=()=>api(manage+'/configure',alice,'POST',{project:21});
   assert.equal((await api('/api/keys/1/hooks/13/configure',alice,'POST',{project:21})).status,409);
   assert.equal((await api(manage+'/configure',bob,'POST',{project:21})).status,404);
