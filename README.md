@@ -1,4 +1,4 @@
-# 雨云云应用自动更新
+# RCA Update
 
 通过 ZeroCat OAuth 登录，管理多把雨云密钥，按项目配置每日升级或 Magpie 发版后升级。平台采用 Vue 3、Vuetify、Node.js 和 SQLite。
 
