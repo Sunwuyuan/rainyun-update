@@ -221,8 +221,7 @@ app.post('/api/keys/:id/hooks/:app/configure',async(req,res)=>{
   const containers=magpieContainers(instance);
   if(containers.length!==1) throw error(409,'无法确定唯一的 Magpie 容器');
   const container=containers[0];
-  const tag=container.image.match(/:v?(\d+\.\d+\.\d+)(?:@|$)/)?.[1];
-  if(tag && compareVersions(tag,'0.1.5175')<0) throw error(409,`此容器运行 v${tag}。请先点击「立即更新」，升级到 v0.1.5175 或更高版本后再配置`);
+  // Hook configuration can be prepared independently of the running binary version.
   const completeEnv=Array.isArray(container.env) && container.env.every(e=>e?.key && typeof e.value==='string' && !/^[*•]+$/.test(e.value));
   if(!detailUnavailable && !completeEnv) throw error(409,'无法完整读取环境变量，请检查雨云密钥权限');
   const k=req.key.id, context=hookContext(req.user.id,k,id), token=nonce();
