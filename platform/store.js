@@ -21,6 +21,9 @@ export function openStore(dir) {
   db.exec(`CREATE TABLE IF NOT EXISTS webhooks(
     k INTEGER REFERENCES keys(id) ON DELETE CASCADE, app INTEGER NOT NULL, project INTEGER NOT NULL,
     template INTEGER NOT NULL, digest TEXT UNIQUE NOT NULL, nextCheck INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(k,app));`);
+  if (!db.prepare('PRAGMA table_info(webhooks)').all().some(column => column.name === 'encryptedToken')) {
+    db.exec('ALTER TABLE webhooks ADD COLUMN encryptedToken TEXT');
+  }
   return db;
 }
 export const hash = value => createHash('sha256').update(value).digest('hex');

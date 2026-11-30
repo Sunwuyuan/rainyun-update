@@ -1,6 +1,6 @@
 import { readFileSync, watch } from 'node:fs';
 import path from 'node:path';
-import { client, magpieTemplate, nextDaily, targetVersion, submitUpgrade } from './updates.js';
+import { client, magpieTemplate, nextDaily, targetVersion, submitUpgrade, rainyunFailure } from './updates.js';
 
 export function scheduler(db, decrypt, feed) {
   let running=false, requested=false;
@@ -42,7 +42,7 @@ export function scheduler(db, decrypt, feed) {
             }
             if(unchanged()) db.prepare('UPDATE rules SET lastRelease=?, due=?, status=? WHERE k=? AND app=?').run(rule.mode==='live'?event.id:(target?.id??rule.lastRelease),rule.mode==='daily'?nextDaily(rule.time,rule.zone):0,status,rule.k,rule.app);
           } catch(e) {
-            const status=e.apiCode?`雨云返回 ${e.apiCode}`:(e.name==='Error'?e.message:'雨云连接失败');
+            const status=rainyunFailure(e);
             if(unchanged()) db.prepare('UPDATE rules SET due=?,status=? WHERE k=? AND app=?').run(Date.now()+300000,status,rule.k,rule.app);
           }
         }

@@ -65,7 +65,7 @@ export class RainyunClient {
         });
       } catch (error) {
         lastError = new RainyunError(`请求雨云 API 失败: ${error.message}`, {
-          details: { method, path: pathname },
+          details: { method, path: pathname, reason: error.cause?.code || error.name },
         });
         // A network error after sending a POST may still have mutated state, so
         // only GETs are retried automatically; write retries stay manual.

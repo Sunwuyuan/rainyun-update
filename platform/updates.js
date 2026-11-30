@@ -45,3 +45,13 @@ export function targetVersion(versions,current) {
   if (!installed) return null;
   return eligible.sort((a,b)=>b.id-a.id)[0];
 }
+
+export function rainyunFailure(error) {
+  if(error.name!=='RainyunError') return error.name==='Error'?error.message:'更新检查发生内部错误';
+  const reason=error.details?.reason;
+  if(['TimeoutError','UND_ERR_CONNECT_TIMEOUT','ETIMEDOUT'].includes(reason)) return '请求雨云 API 超时';
+  if(['EAI_AGAIN','ENOTFOUND'].includes(reason)) return '无法解析雨云 API 域名';
+  if(reason) return '连接雨云 API 失败（'+reason+'）';
+  const hints={401:'认证失败',403:'请求被拒绝，请检查密钥权限',429:'请求过于频繁'};
+  return `雨云 API ${hints[error.status]||'请求失败'}（HTTP ${error.status??'未知'}${error.apiCode!=null?'，接口码 '+error.apiCode:''}）`;
+}

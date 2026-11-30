@@ -47,6 +47,9 @@ test('OAuth 登录、双账户隔离、多密钥和 Magpie 发布通知',async t
   assert.match((await api(ghRoute,ghFlow)).headers.get('location'),/invalid/);
   assert.deepEqual(await (await api('/api/keys',bob)).json(),[]);
   assert.equal((await api('/api/keys/1/projects',bob)).status,404);
+  assert.equal((await api('/api/keys/1/update/13',bob,'POST',{project:21})).status,404);
+  const manual=await api('/api/keys/1/update/13',alice,'POST',{project:21});
+  assert.equal(manual.status,202);assert.deepEqual(await manual.json(),{status:'submitted',version:'spring'});
   const manage='/api/keys/1/hooks/12';
   assert.equal((await api(manage,bob,'POST',{project:21})).status,404);
   const other=await api('/api/keys/1/hooks/13',alice,'POST',{project:21});assert.equal(other.status,201);
@@ -54,6 +57,8 @@ test('OAuth 登录、双账户隔离、多密钥和 Magpie 发布通知',async t
   assert.deepEqual(await otherResult.json(),{status:'submitted',version:'spring'});
   const createHook=async()=>new URL((await (await api(manage,alice,'POST',{project:21})).json()).url).pathname;
   const oldHook=await createHook(), hook=await createHook();
+  for(let i=0;i<2;i++) assert.equal((await (await api(manage,alice)).json()).url,origin+hook);
+  assert.equal((await api(manage,bob)).status,404);
   assert.equal((await api(oldHook)).status,404);
   assert.equal((await api(hook,'','HEAD')).status,405);
   assert.equal((await fetch(origin+hook,{method:'POST'})).status,202);

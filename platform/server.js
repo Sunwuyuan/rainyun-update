@@ -5,7 +5,7 @@ import path from 'node:path';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {openStore,hash,seal,unseal} from './store.js';
-import {inventory,client,magpieTemplate,nextDaily,submitUpgrade,targetVersion} from './updates.js';
+import {inventory,client,magpieTemplate,nextDaily,submitUpgrade,targetVersion,rainyunFailure} from './updates.js';
 import {compareVersions} from '../src/util.js';
 import {scheduler} from './worker.js';
 
@@ -28,33 +28,41 @@ app.use((req,res,next)=>{
   next();
 });
 const nonce=()=>randomBytes(32).toString('base64url');
+const hookContext=(uid,k,app)=>JSON.stringify(['webhook',uid,Number(k),Number(app)]);
+const hookUrl=token=>`${origin}/hooks/app/${token}`;
 app.all('/hooks/app/:token',async(req,res)=>{
   res.set({'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'});
   if(!['GET','POST'].includes(req.method)) return res.set('Allow','GET, POST').sendStatus(405);
   const digest=hash(req.params.token);
   const hook=db.prepare('SELECT w.*, keys.uid, keys.secret FROM webhooks w JOIN keys ON keys.id=w.k WHERE digest=?').get(digest);
   if(!hook) return res.sendStatus(404);
+  if(!hook.encryptedToken) {
+    const recovered=seal(req.params.token,master,hookContext(hook.uid,hook.k,hook.app));
+    db.prepare('UPDATE webhooks SET encryptedToken=? WHERE digest=?').run(recovered,digest);
+  }
   const now=Date.now();
   if(hook.nextCheck>now) return res.set('Retry-After',String(Math.ceil((hook.nextCheck-now)/1000))).status(429).json({status:'retry_later'});
   db.prepare('UPDATE webhooks SET nextCheck=? WHERE digest=?').run(now+60000,digest);
-  const rain=client(decrypt(hook));
-  const apps=(await rain.listApps(hook.project,{maxPages:Infinity})).records;
-  const instance=apps.find(a=>a.id===hook.app && a.appstore_id===hook.template);
+  return runUpdate(res,client(decrypt(hook)),hook.project,hook.app,hook.template,()=>db.prepare('SELECT 1 FROM webhooks WHERE digest=?').get(digest));
+});
+async function runUpdate(res,rain,project,appId,template,authorized){
+  const apps=(await rain.listApps(project,{maxPages:Infinity})).records;
+  const instance=apps.find(a=>a.id===appId && (template===undefined || a.appstore_id===template));
   if(!instance) return res.status(409).json({error:'实例已移除或模板已变更'});
-  const {versions,data}=await rain.getTemplate(hook.template);
+  const {versions,data}=await rain.getTemplate(instance.appstore_id);
   if(data?.disable_update) return res.status(409).json({error:'该模板已关闭升级'});
   const list=versions||[];
   if(!list.some(v=>v.version===instance.version)) return res.status(409).json({error:'无法确定当前版本的升级顺序'});
   let target=targetVersion(list,instance.version);
-  if(hook.template===magpieTemplate && /^\d+\.\d+\.\d+$/.test(instance.version)) {
+  if(instance.appstore_id===magpieTemplate && /^\d+\.\d+\.\d+$/.test(instance.version)) {
     target=list.filter(v=>v.is_public && /^\d+\.\d+\.\d+$/.test(v.version) && compareVersions(v.version,instance.version)>0)
       .sort((a,b)=>compareVersions(b.version,a.version))[0];
   }
   if(!target) return res.json({status:'up_to_date',version:instance.version});
-  if(!db.prepare('SELECT 1 FROM webhooks WHERE digest=?').get(digest)) return res.sendStatus(404);
-  await submitUpgrade(rain,hook.app,target.id);
+  if(!authorized()) return res.sendStatus(404);
+  await submitUpgrade(rain,appId,target.id);
   res.status(202).json({status:'submitted',version:target.version});
-});
+}
 const providers = [
   {
     id:'zerocat', login:'/auth/login', callback:'/auth/callback', cookie:'zc_flow',
@@ -135,15 +143,28 @@ app.patch('/api/keys/:id',(req,res)=>{
   res.json({id:req.key.id,label});
 });
 app.delete('/api/keys/:id',(req,res)=>{db.prepare('DELETE FROM keys WHERE id=? AND uid=?').run(req.key.id,req.user.id);res.sendStatus(204);});
+app.post('/api/keys/:id/update/:app',async(req,res)=>{
+  const project=req.body?.project, appId=Number(req.params.app);
+  if(!Number.isSafeInteger(project)||project<1||!Number.isSafeInteger(appId)||appId<1) throw error(400,'实例参数无效');
+  return runUpdate(res,client(decrypt(req.key)),project,appId,undefined,()=>db.prepare('SELECT 1 FROM keys WHERE id=? AND uid=?').get(req.key.id,req.user.id));
+});
+app.get('/api/keys/:id/hooks/:app',(req,res)=>{
+  const row=db.prepare('SELECT encryptedToken FROM webhooks WHERE k=? AND app=?').get(req.key.id,req.params.app);
+  const url=row?.encryptedToken ? hookUrl(unseal(row.encryptedToken,master,hookContext(req.user.id,req.key.id,req.params.app))) : null;
+  res.json({enabled:Boolean(row),url});
+});
 app.post('/api/keys/:id/hooks/:app',async(req,res)=>{
   const project=req.body?.project,appId=Number(req.params.app);
   if(!Number.isSafeInteger(project)||project<1||!Number.isSafeInteger(appId)) throw error(400,'实例参数无效');
+  const encrypted=token=>seal(token,master,hookContext(req.user.id,req.key.id,appId));
+  const token=nonce();
+  const rotated=db.prepare('UPDATE webhooks SET digest=?, encryptedToken=? WHERE k=? AND app=? AND project=?').run(hash(token),encrypted(token),req.key.id,appId,project);
+  if(rotated.changes) return res.status(201).json({url:hookUrl(token)});
   const apps=(await client(decrypt(req.key)).listApps(project,{maxPages:Infinity})).records;
   const instance=apps.find(a=>a.id===appId);
   if(!instance?.appstore_id) throw error(400,'未找到应用模板');
-  const token=nonce();
-  db.prepare(`INSERT INTO webhooks(k,app,project,template,digest) VALUES(?,?,?,?,?) ON CONFLICT(k,app) DO UPDATE SET project=excluded.project,template=excluded.template,digest=excluded.digest`).run(req.key.id,appId,project,instance.appstore_id,hash(token));
-  res.status(201).json({url:`${origin}/hooks/app/${token}`});
+  db.prepare(`INSERT INTO webhooks(k,app,project,template,digest,encryptedToken) VALUES(?,?,?,?,?,?) ON CONFLICT(k,app) DO UPDATE SET project=excluded.project,template=excluded.template,digest=excluded.digest,encryptedToken=excluded.encryptedToken`).run(req.key.id,appId,project,instance.appstore_id,hash(token),encrypted(token));
+  res.status(201).json({url:hookUrl(token)});
 });
 app.delete('/api/keys/:id/hooks/:app',(req,res)=>{
   db.prepare('DELETE FROM webhooks WHERE k=? AND app=?').run(req.key.id,req.params.app);res.sendStatus(204);
@@ -165,5 +186,5 @@ app.put('/api/keys/:id/rules/:app',async(req,res)=>{
   worker.wake();res.sendStatus(204);
 });
 app.use('/api',(req,res)=>res.sendStatus(404));app.use(express.static(path.join(root,'dist')));
-app.use((err,req,res,next)=>{const status=err.statusCode||(err.apiCode?422:500);res.status(status).json({error:err.apiCode?`雨云返回 ${err.apiCode}`:status<500?err.message:'服务暂时不可用'});});
+app.use((err,req,res,next)=>{if(err.name==='RainyunError') return res.status(502).json({error:rainyunFailure(err)});const status=err.statusCode||500;res.status(status).json({error:err.apiCode?`雨云返回 ${err.apiCode}`:status<500?err.message:'服务暂时不可用'});});
 app.listen(Number(process.env.PORT||4381),process.env.LISTEN_HOST||'127.0.0.1');
